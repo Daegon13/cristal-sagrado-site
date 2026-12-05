@@ -63,6 +63,21 @@ export function serviceFormDataToPayload(formData, { category, existing = null, 
   ARRAY_FIELDS.forEach((field) => {
     payload[field] = linesToStringArray(formData.get(field));
   });
+  if (formData.has("tags")) payload.tags = linesToStringArray(formData.get("tags"));
+  if (formData.has("images")) {
+    payload.images = linesToStringArray(formData.get("images"));
+    for (const image of payload.images) {
+      const url = new URL(image);
+      if (url.protocol !== "https:") throw new Error("Las imágenes deben usar URLs HTTPS");
+    }
+  }
+  if (formData.has("seoTitle") || formData.has("seoDescription")) {
+    payload.seo = {
+      title: String(formData.get("seoTitle") || `${name} | Cristal Sagrado`).trim(),
+      description: String(formData.get("seoDescription") || payload.descriptionShort).trim()
+    };
+  }
+  if (formData.has("currency")) payload.currency = "UYU";
 
   if (!existing?.createdAt) {
     payload.createdAt = now.toISOString();

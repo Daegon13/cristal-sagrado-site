@@ -8,14 +8,15 @@
 // 1) IMPORTS + INIT FIREBASE
 // ===============================
 // [Bloque] Carga de SDK modular y configuración del proyecto.
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.3/firebase-app.js";
+import { initializeApp } from "firebase/app";
 import {
-  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
-} from "https://www.gstatic.com/firebasejs/10.12.3/firebase-auth.js";
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, getIdTokenResult
+} from "firebase/auth";
 import {
   getFirestore, doc, getDoc, setDoc, collection, query, where,
-  getDocs, addDoc, updateDoc, deleteDoc
-} from "https://www.gstatic.com/firebasejs/10.12.3/firebase-firestore.js";
+  getDocs, connectFirestoreEmulator
+} from "firebase/firestore";
+import { connectAuthEmulator } from "firebase/auth";
 import { firebaseConfig, ALLOWED_EMAILS } from "./config.js";
 import {
   buildServiceWhatsappPreviewUrl,
@@ -27,11 +28,20 @@ import {
   analyzeLegacyService,
   summarizeLegacyAnalysis
 } from "./legacy-service-backfill-helpers.js";
+import { saveDraft, publishDraft, changePublication, restoreVersion, listHistory, loadDraft, discardDraft } from "./catalog-cms.js";
 
 // [Bloque] Inicialización única de Firebase.
-const app  = initializeApp(firebaseConfig);
+const emulatorMode = new URLSearchParams(location.search).get("emulator") === "1" && /^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)$/.test(location.hostname);
+const app  = initializeApp(emulatorMode ? { ...firebaseConfig, projectId: "demo-cristal-catalog", authDomain: "demo-cristal-catalog.firebaseapp.com" } : firebaseConfig);
 const auth = getAuth(app);
 const db   = getFirestore(app);
+if (emulatorMode) {
+  connectFirestoreEmulator(db, location.hostname, 8080);
+  connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true });
+}
+function requireCmsWrite() {
+  if (!emulatorMode) throw new Error("Edición CMS deshabilitada fuera del entorno de desarrollo.");
+}
 
 // ===============================
 // 2) ESTADO DE CATEGORÍA (declarado antes de cualquier uso)
@@ -63,15 +73,20 @@ const formSettings  = document.getElementById("formSettings");
 const settingsSaved = document.getElementById("settingsSaved");
 
 const servicesList  = document.getElementById("servicesList");
+const serviceSearch = document.getElementById("serviceSearch");
+const serviceStatusFilter = document.getElementById("serviceStatusFilter");
 const btnNewService = document.getElementById("btnNewService");
 const serviceModal  = document.getElementById("serviceModal");
 const formService   = document.getElementById("formService");
+const btnPublishService = document.getElementById("btnPublishService");
+const btnDiscardDraft = document.getElementById("btnDiscardDraft");
+const previewFrame = document.getElementById("servicePreview");
+const previewMode = document.getElementById("servicePreviewMode");
 const btnCloseModal = document.getElementById("closeServiceModal");
 const whatsappPreviewText = document.getElementById("whatsappPreviewText");
 const whatsappPreviewLink = document.getElementById("whatsappPreviewLink");
 const serviceDiagnostics = document.getElementById("serviceDiagnostics");
 const btnAnalyzeLegacy = document.getElementById("btnAnalyzeLegacy");
-const btnApplyLegacy = document.getElementById("btnApplyLegacy");
 const legacyDiagnosticStatus = document.getElementById("legacyDiagnosticStatus");
 const legacyDiagnosticSummary = document.getElementById("legacyDiagnosticSummary");
 const legacyDiagnosticList = document.getElementById("legacyDiagnosticList");
@@ -85,7 +100,10 @@ let legacyAnalysisRows = [];
 function setActiveTab(tabId) {
   if (!tabs?.length) return;
   tabs.forEach(t => t.classList.toggle("active", t.id === tabId));
-  tabLinks.forEach(l => l.classList.toggle("active", l.dataset.tab === tabId));
+  tabLinks.forEach((link) => {
+    const category = link.getAttribute("href")?.match(/cat=([a-z]+)/)?.[1];
+    link.classList.toggle("active", link.dataset.tab === tabId && (!category || category === CATEGORY));
+  });
 }
 
 // [Bloque] Notificación visual de guardado.
@@ -128,7 +146,9 @@ function fillForm(form, data){
   if (!form) return;
   Array.from(form.elements).forEach(el => {
     if (!el.name) return;
-    if (el.name === "active" && typeof data?.[el.name] === "undefined") {
+    if (el.name === "seoTitle") setValue(el, data?.seo?.title);
+    else if (el.name === "seoDescription") setValue(el, data?.seo?.description);
+    else if (el.name === "active" && typeof data?.[el.name] === "undefined") {
       setValue(el, true);
     } else {
       setValue(el, data?.[el.name]);
@@ -186,7 +206,7 @@ tabLinks.forEach(b => {
         setServicesTitleIfPresent();   // actualiza cabecera del tab
         loadServices();                // recarga lista filtrada
       }
-      history.replaceState(null, "", `?cat=${CATEGORY}`); // sincroniza URL
+      history.replaceState(null, "", `?cat=${CATEGORY}${emulatorMode ? "&emulator=1" : ""}`); // sincroniza URL
       setActiveTab("tab-servicios");   // enfoca el tab de servicios
       return;
     }
@@ -206,7 +226,7 @@ formLogin?.addEventListener("submit", async (e) => {
   const password = data.get("password");
   try {
     const cred = await signInWithEmailAndPassword(auth, email, password);
-    if (!ALLOWED_EMAILS.includes(cred.user.email)) {
+    if (!emulatorMode && !ALLOWED_EMAILS.includes(cred.user.email)) {
       await signOut(auth);
       authMsg.textContent = "Este usuario no está autorizado para el panel.";
     }
@@ -225,11 +245,20 @@ onAuthStateChanged(auth, async (user) => {
     if (authOverlay) authOverlay.style.display = "flex";
     return;
   }
+  if (emulatorMode) {
+    const token = await getIdTokenResult(user);
+    if (token.claims.admin !== true) {
+      if (authMsg) authMsg.textContent = "La cuenta de desarrollo no tiene permiso de administración.";
+      await signOut(auth);
+      return;
+    }
+  }
   if (authOverlay) authOverlay.style.display = "none";
   if (userEmail)   userEmail.textContent = user.email;
 
   await loadSettings();
   await loadServices();
+  if (emulatorMode) setActiveTab("tab-servicios");
 });
 
 // ===============================
@@ -250,6 +279,7 @@ async function loadSettings(){
 formSettings?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
+    requireCmsWrite();
     const payload = formToPayload(formSettings);
     await setDoc(doc(db, "settings", "site"), payload, { merge: true });
     toastSaved(settingsSaved);
@@ -295,7 +325,12 @@ function createStaticServiceItemShell() {
     ["up", "↑", "Subir", ""],
     ["down", "↓", "Bajar", ""],
     ["edit", "Editar", "", ""],
-    ["del", "Eliminar", "", "danger"]
+    ["publish", "Publicar", "", ""],
+    ["history", "Historial", "", ""],
+    ["discard", "Descartar borrador", "", ""],
+    ["duplicate", "Duplicar", "", ""],
+    ["unpublish", "Despublicar", "", ""],
+    ["del", "Archivar", "", "danger"]
   ].forEach(([act, text, titleText, className]) => {
     const button = document.createElement("button");
     button.dataset.act = act;
@@ -327,6 +362,16 @@ async function loadServices() {
 
     const items = [];
     snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+    if (emulatorMode) {
+      const drafts = await getDocs(collection(db, "serviceDrafts"));
+      drafts.forEach(d => {
+        const content = d.data().content;
+        if (content?.category !== CATEGORY) return;
+        const found = items.find((item) => item.id === d.id);
+        if (found) found.hasDraft = true;
+        else items.push({ ...content, id: d.id, hasDraft: true, active: false, status: "draft" });
+      });
+    }
 
     // Ordena en memoria por 'order' asc (fallback a 0).
     items.sort((a,b) => (a.order ?? 0) - (b.order ?? 0));
@@ -337,18 +382,32 @@ async function loadServices() {
     }
 
     const frag = document.createDocumentFragment();
-    for (const s of items) {
+    const search = (serviceSearch?.value || "").trim().toLocaleLowerCase("es");
+    const statusFilter = serviceStatusFilter?.value || "all";
+    for (const s of items.filter((item) => {
+      const status = item.status || (item.active === false ? "unpublished" : "published");
+      return (!search || `${item.name || item.title || ""} ${item.slug || ""}`.toLocaleLowerCase("es").includes(search))
+        && (statusFilter === "all" || statusFilter === status || (statusFilter === "draft" && item.hasDraft));
+    })) {
       const li = createStaticServiceItemShell();
       li.dataset.id = s.id;
 
       li.querySelector(".item-title").textContent = s.title ?? s.name ?? "";
-      li.querySelector(".item-status").textContent = `#${s.order ?? 0} · ${s.active === false ? "Inactivo" : "Activo"} · ${s.featured ? "Destacado" : "No destacado"}`;
+      const status = { published: "Publicado", unpublished: "Despublicado", archived: "Archivado", draft: "Borrador" }[s.status] || (s.active === false ? "Inactivo" : "Publicado");
+      li.querySelector(".item-status").textContent = `#${s.order ?? 0} · ${status} ${s.hasDraft ? "· Borrador pendiente" : ""} · ${s.featured ? "Destacado" : "No destacado"}`;
       li.querySelector(".item-desc").textContent = s.descriptionShort ?? s.description ?? "";
       li.querySelector(".item-meta").textContent = `Categoría: ${s.category ?? CATEGORY} · Slug: ${s.slug || "sin slug"}`;
       li.querySelector('[data-act="edit"]')?.addEventListener("click", () => openEditService(s));
-      li.querySelector('[data-act="del"]') ?.addEventListener("click", () => deleteService(s.id));
+      li.querySelector('[data-act="publish"]')?.addEventListener("click", () => publishService(s.id));
+      li.querySelector('[data-act="history"]')?.addEventListener("click", () => showHistory(s.id));
+      li.querySelector('[data-act="discard"]')?.addEventListener("click", () => discardServiceDraft(s.id));
+      li.querySelector('[data-act="duplicate"]')?.addEventListener("click", () => duplicateService(s));
+      li.querySelector('[data-act="unpublish"]')?.addEventListener("click", () => unpublishService(s.id));
+      li.querySelector('[data-act="del"]') ?.addEventListener("click", () => archiveService(s.id));
       li.querySelector('[data-act="up"]')  ?.addEventListener("click", () => reorderSwapWithinCategory(s.id, -1));
       li.querySelector('[data-act="down"]')?.addEventListener("click", () => reorderSwapWithinCategory(s.id, +1));
+      for (const action of ["publish", "discard"]) li.querySelector(`[data-act="${action}"]`).hidden = !s.hasDraft;
+      for (const action of ["unpublish", "del", "history"]) li.querySelector(`[data-act="${action}"]`).hidden = s.status === "draft" || (s.active === false && action !== "history");
       frag.appendChild(li);
     }
     servicesList.textContent = "";
@@ -358,6 +417,8 @@ async function loadServices() {
     renderServicesMessage("Error al cargar servicios.", "error");
   }
 }
+serviceSearch?.addEventListener("input", loadServices);
+serviceStatusFilter?.addEventListener("change", loadServices);
 
 // ===============================
 // 8B) DIAGNÓSTICO LEGACY / BACKFILL MANUAL
@@ -372,7 +433,6 @@ function clearLegacyResults() {
   if (legacyDiagnosticSummary) legacyDiagnosticSummary.textContent = "";
   if (legacyDiagnosticList) legacyDiagnosticList.textContent = "";
   if (legacyApplyResult) legacyApplyResult.textContent = "";
-  if (btnApplyLegacy) btnApplyLegacy.disabled = true;
 }
 
 function createLegacyRow(row) {
@@ -423,7 +483,6 @@ function renderLegacyAnalysis(rows) {
     legacyDiagnosticList.appendChild(frag);
   }
 
-  if (btnApplyLegacy) btnApplyLegacy.disabled = summary.totalSafeToPatch === 0;
 }
 
 async function analyzeLegacyServices() {
@@ -444,47 +503,22 @@ async function analyzeLegacyServices() {
   }
 }
 
-async function applyLegacyDefaults() {
-  const safeRows = legacyAnalysisRows.filter((row) => row.analysis.safeToPatch);
-  if (safeRows.length === 0) return;
-  const ok = confirm(`Vas a actualizar ${safeRows.length} servicios legacy. Esta acción completará campos faltantes, no borrará datos existentes. ¿Continuar?`);
-  if (!ok) return;
-
-  let updated = 0;
-  let errors = 0;
-  const omitted = legacyAnalysisRows.length - safeRows.length;
-  for (const row of safeRows) {
-    try {
-      await updateDoc(doc(db, "services", row.id), {
-        ...row.analysis.proposedPatch,
-        updatedAt: new Date().toISOString()
-      });
-      updated += 1;
-    } catch (err) {
-      errors += 1;
-      console.error(`Error actualizando servicio legacy ${row.id}:`, err);
-    }
-  }
-  await analyzeLegacyServices();
-  await loadServices();
-  if (legacyApplyResult) {
-    legacyApplyResult.textContent = `Resultado: actualizados ${updated}, omitidos ${omitted}, errores ${errors}.`;
-  }
-}
-
 btnAnalyzeLegacy?.addEventListener("click", analyzeLegacyServices);
-btnApplyLegacy?.addEventListener("click", applyLegacyDefaults);
 
 
 // [Bloque] Nuevo servicio / Editar servicio (abre modal, precarga y setea category hidden).
 btnNewService?.addEventListener("click", () => openEditService(null));
-function openEditService(service) {
+async function openEditService(service) {
   if (!formService || !serviceModal) return;
   formService.reset();
   formService.dataset.id = service?.id || "";
   formService.dataset.createdAt = service?.createdAt || "";
+  formService.dataset.baseVersion = String(service?.version || 0);
+  const modalTitle = document.getElementById("serviceModalTitle");
+  if (modalTitle) modalTitle.textContent = service ? "Editar trabajo" : "Nuevo trabajo";
 
-  if (service) fillForm(formService, service);
+  const draft = service && emulatorMode ? await loadDraft(db, service.id) : null;
+  if (service) fillForm(formService, draft?.content || service);
   else {
     setValue(getControl(formService, "active"), true);
     setValue(getControl(formService, "featured"), false);
@@ -500,10 +534,15 @@ function openEditService(service) {
     formService.appendChild(hidden);
   }
   hidden.value = CATEGORY;
+  const slugControl = getControl(formService, "slug");
+  if (slugControl) slugControl.readOnly = Boolean(service?.version || (service && service.status !== "draft"));
+  if (btnPublishService) btnPublishService.hidden = !draft;
+  if (btnDiscardDraft) btnDiscardDraft.hidden = !draft;
 
   updateSlugSuggestion();
   updateWhatsappPreview();
   updateServiceDiagnostics(service || {});
+  updateServicePreview();
   openDialogSafe(serviceModal);
 }
 
@@ -512,34 +551,82 @@ formService?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!formService) return;
 
-  const id = formService.dataset.id;
+  const id = formService.dataset.id || doc(collection(db, "services")).id;
   const existing = formService.dataset.createdAt ? { createdAt: formService.dataset.createdAt } : null;
-  const data = serviceFormDataToPayload(new FormData(formService), { category: CATEGORY, existing });
-
   try {
-    if (id) {
-      await updateDoc(doc(db, "services", id), data);
-    } else {
-      await addDoc(collection(db, "services"), data);
-    }
+    requireCmsWrite();
+    const data = serviceFormDataToPayload(new FormData(formService), { category: CATEGORY, existing });
+    await saveDraft(db, id, data, { expectedVersion: Number(formService.dataset.baseVersion || 0) });
     closeDialogSafe(serviceModal);
     await loadServices();
+    alert("Borrador guardado. El sitio público sigue mostrando la versión anterior hasta publicar.");
   } catch (err) {
     console.error("Error guardando servicio:", err);
     alert("Error al guardar. Revisa la consola.");
   }
 });
 
-// [Bloque] Eliminar servicio de la categoría mostrada.
-async function deleteService(id) {
-  if (!confirm("¿Eliminar este servicio?")) return;
+async function publishService(id) {
+  if (!confirm("¿Publicar este borrador? El catálogo se actualizará en el próximo build automático.")) return;
   try {
-    await deleteDoc(doc(db, "services", id));
+    requireCmsWrite();
+    await publishDraft(db, id, auth.currentUser?.uid || "");
     await loadServices();
-  } catch (err) {
-    console.error("Error eliminando servicio:", err);
-  }
+  } catch (err) { alert(err.message); }
 }
+btnPublishService?.addEventListener("click", () => publishService(formService?.dataset.id));
+btnDiscardDraft?.addEventListener("click", () => discardServiceDraft(formService?.dataset.id));
+async function discardServiceDraft(id) {
+  if (!id || !confirm("¿Descartar este borrador? Se perderán los cambios no publicados.")) return;
+  try { requireCmsWrite(); await discardDraft(db, id); closeDialogSafe(serviceModal); await loadServices(); }
+  catch (err) { alert(err.message); }
+}
+async function archiveService(id) {
+  if (!confirm("¿Archivar este trabajo? Dejará de aparecer en el próximo build.")) return;
+  try { requireCmsWrite(); await changePublication(db, id, "archived", auth.currentUser?.uid || ""); await loadServices(); }
+  catch (err) { alert(err.message); }
+}
+async function unpublishService(id) {
+  if (!confirm("¿Despublicar este trabajo temporalmente? Dejará de aparecer en el próximo build.")) return;
+  try { requireCmsWrite(); await changePublication(db, id, "unpublished", auth.currentUser?.uid || ""); await loadServices(); }
+  catch (err) { alert(err.message); }
+}
+async function showHistory(id) {
+  try {
+    requireCmsWrite();
+    const versions = await listHistory(db, id);
+    const choice = prompt(`Versiones: ${versions.map((v) => v.version).join(", ")}. Escribí una versión para restaurarla como borrador (o cancelá).`);
+    if (!choice) return;
+    if (!versions.some((v) => String(v.version) === choice)) throw new Error("Versión desconocida");
+    await restoreVersion(db, id, Number(choice), auth.currentUser?.uid || "");
+    await loadServices();
+    alert("Versión restaurada como borrador. Revisala y publicala cuando corresponda.");
+  } catch (err) { alert(err.message); }
+}
+async function duplicateService(service) {
+  try {
+    requireCmsWrite();
+    const id = doc(collection(db, "services")).id;
+    await saveDraft(db, id, { ...service, id, name: `${service.name || service.title} (copia)`, slug: `${service.slug}-copia-${id.slice(0, 6).toLowerCase()}`, seo: { title: `${service.name || service.title} (copia) | Cristal Sagrado`, description: service.descriptionShort }, active: false, status: "draft", version: 0 });
+    await loadServices();
+  } catch (err) { alert(err.message); }
+}
+
+function updateServicePreview() {
+  if (!previewFrame || !formService) return;
+  previewFrame.textContent = "";
+  previewFrame.classList.toggle("preview-mobile", previewMode?.value === "mobile");
+  const title = document.createElement("h4");
+  title.textContent = getControl(formService, "name")?.value || "Nombre del trabajo";
+  const desc = document.createElement("p");
+  desc.textContent = getControl(formService, "descriptionShort")?.value || "Descripción breve";
+  const price = document.createElement("strong");
+  const raw = getControl(formService, "price")?.value;
+  price.textContent = raw ? `$${raw} UYU` : "Precio a consultar";
+  previewFrame.append(title, desc, price);
+}
+formService?.addEventListener("input", updateServicePreview);
+previewMode?.addEventListener("change", updateServicePreview);
 
 // [Bloque] Reordenar ↑/↓ dentro de la categoría activa (orden en cliente, sin índice).
 async function reorderSwapWithinCategory(id, delta, {
@@ -547,6 +634,7 @@ async function reorderSwapWithinCategory(id, delta, {
   orderField = "order"
 } = {}) {
   try {
+    requireCmsWrite();
     // Trae solo la categoría actual (sin orderBy).
     const q = query(
       collection(db, collectionName),
@@ -556,7 +644,7 @@ async function reorderSwapWithinCategory(id, delta, {
 
     // Ordena en memoria por 'order'.
     const arr = [];
-    snap.forEach(d => arr.push({ id: d.id, order: d.data()?.[orderField] ?? 0 }));
+    snap.forEach(d => arr.push({ id: d.id, ...d.data(), order: d.data()?.[orderField] ?? 0 }));
     arr.sort((a,b) => (a.order ?? 0) - (b.order ?? 0));
 
     const idx = arr.findIndex(x => x.id === id);
@@ -565,8 +653,9 @@ async function reorderSwapWithinCategory(id, delta, {
     if (swapIdx < 0 || swapIdx >= arr.length) return;
 
     const a = arr[idx], b = arr[swapIdx];
-    await updateDoc(doc(db, collectionName, a.id), { [orderField]: b.order });
-    await updateDoc(doc(db, collectionName, b.id), { [orderField]: a.order });
+    await saveDraft(db, a.id, { ...a, [orderField]: b.order });
+    await saveDraft(db, b.id, { ...b, [orderField]: a.order });
+    alert("Orden guardado en dos borradores. Publicá ambos para aplicar el intercambio.");
 
     await loadServices();
   } catch (err) {
