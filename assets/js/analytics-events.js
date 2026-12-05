@@ -42,13 +42,10 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
-  const toggle = target?.closest(".serv-toggle");
-  if (!toggle) return;
-  const card = toggle.closest(".serv-card");
-  const description = card?.querySelector(".serv-desc");
-  if (description && !description.classList.contains("clamp-3")) {
-    trackEvent("service_detail", { service: card?.dataset.slug || card?.querySelector(".serv-title")?.textContent, category: categoryFromPath() });
-  }
+  const detailLink = target?.closest(".serv-card .serv-detail-link");
+  if (!detailLink) return;
+  const card = detailLink.closest(".serv-card");
+  trackEvent("service_detail", { service: card?.dataset.slug || card?.querySelector(".serv-title")?.textContent, category: categoryFromPath() });
 });
 
 document.addEventListener("submit", (event) => {

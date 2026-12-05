@@ -115,22 +115,25 @@
 .category-page h1 { margin-bottom: .5rem; }
 .search-label { display: block; margin-top: 1.5rem; margin-bottom: .35rem; }
 .serv-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin: 1.2rem 0 0; padding: 0; list-style: none; }
-.serv-card { min-width: 0; padding: 1.2rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--glass); box-shadow: var(--shadow); }
+.serv-card { display: flex; flex-direction: column; min-width: 0; padding: 1.2rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--glass); box-shadow: var(--shadow); container-type: inline-size; }
 .serv-title { margin: .2rem 0; overflow-wrap: anywhere; font-size: 1.4rem; }
 .serv-card-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
 .serv-featured-badge, .serv-intent-chip { display: inline-flex; max-width: 100%; align-items: center; padding: .2rem .6rem; border: 1px solid var(--border); border-radius: 99px; color: var(--gold-soft); font-size: .8rem; overflow-wrap: anywhere; }
-.serv-intents { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .8rem; padding: 0; list-style: none; }
+.serv-intents { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .45rem; padding: 0; list-style: none; }
 .serv-detail { margin-top: .7rem; }
 .serv-detail-title { margin-bottom: .3rem; }
 .serv-detail-list { display: grid; gap: .25rem; margin: 0; padding-left: 1.2rem; }
-.serv-desc, .serv-long { white-space: pre-line; overflow-wrap: anywhere; }
-.serv-long[hidden] { display: none; }
+.serv-desc { margin: .45rem 0 .65rem; white-space: pre-line; overflow-wrap: anywhere; }
 .seo-service-copy { white-space: pre-line; overflow-wrap: anywhere; }
-.serv-meta { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: .7rem; color: var(--gold-soft); }
-.serv-toggle { min-height: 44px; margin-top: .4rem; padding: 0; border: 0; background: none; color: var(--purple); text-decoration: underline; cursor: pointer; }
-.clamp-3 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.serv-card-footer { margin-top: auto; padding-top: 1rem; }
+.serv-meta { display: flex; flex-wrap: wrap; gap: .8rem; margin-bottom: .8rem; color: var(--gold-soft); }
+.serv-price { font-size: 1.45rem; font-weight: 700; line-height: 1.2; }
+.serv-actions { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
 .serv-cta { display: inline-flex; max-width: 100%; min-height: 44px; align-items: center; justify-content: center; margin-top: .8rem; padding: .65rem 1rem; border: 0; border-radius: 99px; background: var(--green); color: var(--green-ink); font: inherit; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; }
-.serv-detail-link { display: inline-flex; min-height: 44px; align-items: center; margin: .65rem .7rem 0 0; color: var(--gold-soft); font-weight: 700; text-underline-offset: .2em; }
+.serv-actions .serv-cta { width: 100%; margin: 0; }
+.serv-detail-link { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; min-width: 0; color: var(--gold-soft); font-weight: 700; text-align: center; text-underline-offset: .2em; overflow-wrap: anywhere; }
+@container (min-width: 25rem) { .serv-actions { flex-direction: row; align-items: stretch; gap: 1rem; } .serv-actions .serv-cta { width: auto; flex: 1 1 auto; } .serv-actions .serv-detail-link { flex: 0 1 auto; } }
+@media (max-width: 42rem) { .serv-actions { flex-direction: column; } .serv-actions .serv-cta { width: 100%; } }
 .serv-title a { text-underline-offset: .15em; }
 .seo-page { max-width: 57rem; padding-block: clamp(2rem, 6vw, 4rem) 4rem; }
 .seo-page header { margin-bottom: 2rem; }
@@ -191,10 +194,11 @@
   .hero h1 { max-width: 20ch; font-size: clamp(3rem, 4.8vw, 4rem); }
   .intent-grid { gap: 1rem; }
   .intent-card:last-child { grid-column: 1 / -1; }
-  .service-grid, .testimonial-grid, .serv-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .service-grid, .testimonial-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .process-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .whatsapp-sticky { inset: auto 1rem 1rem auto; width: auto; padding: 0; background: none; border: 0; }
   .whatsapp-sticky__button { padding: .7rem 1.2rem; box-shadow: var(--shadow); }
   .site-footer { padding-bottom: 1.5rem; }
 }
+@media (min-width: 75rem) { .serv-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .service-card { transition: none; } }

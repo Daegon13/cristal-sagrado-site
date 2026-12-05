@@ -1,12 +1,12 @@
 // QA local no destructiva: Astro preview + Chrome con remote-debugging-port.
 import assert from "node:assert/strict";
 import snapshot from "../src/data/generated/services.public.json" with { type: "json" };
-import { selectedServicePaths } from "../src/lib/seo-services.js";
+import { allServicePages } from "../src/lib/seo-services.js";
 import { seoGuides } from "../src/data/seo-guides.js";
 
 const origin = process.env.QA_ORIGIN || "http://127.0.0.1:4321";
 const debuggerUrl = process.env.QA_CHROME || "http://127.0.0.1:9229";
-const paths = ["/", "/magia-blanca/", "/magia-roja/", "/magia-negra/", "/magia-verde/", "/tarot/", "/faq/", "/como-trabajamos/", "/guias/", ...seoGuides.map((guide) => `/guias/${guide.slug}/`), ...selectedServicePaths(snapshot)];
+const paths = ["/", "/magia-blanca/", "/magia-roja/", "/magia-negra/", "/magia-verde/", "/tarot/", "/faq/", "/como-trabajamos/", "/guias/", ...seoGuides.map((guide) => `/guias/${guide.slug}/`), ...allServicePages(snapshot).map((entry) => entry.path)];
 const oldPaths = ["faq.html", "como-trabajamos.html", "magia-blanca.html", "magia-roja.html", "magia-negra.html", "magia-verde.html", "tarot.html", "servicios.html"];
 
 for (const path of [...paths, "/admin/", ...oldPaths.map((item) => `/${item}`)]) {

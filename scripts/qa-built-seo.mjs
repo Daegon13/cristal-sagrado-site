@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import snapshot from "../src/data/generated/services.public.json" with { type: "json" };
 import { getServicesByCategory } from "../src/lib/public-services.js";
-import { selectedServices } from "../src/lib/seo-services.js";
+import { allServicePages, selectedServices } from "../src/lib/seo-services.js";
 import { seoGuides } from "../src/data/seo-guides.js";
 import editorialManifest from "../docs/editorial/manifest.json" with { type: "json" };
 
@@ -46,12 +46,14 @@ for (const category of ["blanca", "roja", "negra", "verde"]) {
     assert.ok(html.includes(`data-category="${category}"`));
     assert.ok(html.includes(service.name.replaceAll("&", "&amp;")), `Falta nombre de ${service.id}`);
     assert.ok(html.includes(service.descriptionShort.slice(0, 24).replaceAll("&", "&amp;")), `Falta descripción de ${service.id}`);
-    assert.ok(html.includes(service.descriptionLong.slice(0, 40).replaceAll("&", "&amp;")), `Falta descripción completa de ${service.id}`);
     assert.ok(html.includes(`$${service.price}`), `Falta precio original de ${service.id}`);
-    for (const field of ["idealFor", "benefits", "intent", "notFor"]) {
+    for (const field of ["idealFor", "intent"]) {
       for (const value of service[field]) assert.ok(html.includes(value.replaceAll("&", "&amp;")), `Falta ${field} de ${service.id}`);
     }
+    assert.ok(html.includes(`href="/magia-${category}/${service.slug}/"`), `Detalle enlazado: ${service.id}`);
   }
+  assert.ok(!html.includes('class="serv-benefits"') && !html.includes('class="serv-not-for"'));
+  assert.ok(!html.includes('class="serv-toggle"'));
   assert.ok(html.includes("data-whatsapp-trigger"));
   assert.ok(html.includes(`rel="canonical" href="https://cristal-sagrado.com/magia-${category}/"`));
   console.log(`magia-${category}: ${services.length} fichas HTML`);
@@ -66,14 +68,15 @@ assert.equal(cname.trim(), "cristal-sagrado.com");
 assert.equal(new Set(urls).size, urls.length, "Sitemap sin URLs duplicadas");
 assert.ok(urls.every((url) => !url.endsWith(".html")), "Sitemap sin rutas .html");
 assert.ok(!sitemap.includes("/admin/"));
-const entries = selectedServices(snapshot);
+const entries = allServicePages(snapshot);
+const curatedEntries = selectedServices(snapshot);
 const actualServicePaths = [];
 for (const category of ["blanca", "roja", "negra", "verde"]) {
   for (const item of await readdir(new URL(`../dist/magia-${category}/`, import.meta.url), { withFileTypes: true })) {
     if (item.isDirectory()) actualServicePaths.push(`/magia-${category}/${item.name}/`);
   }
 }
-assert.deepEqual(actualServicePaths.sort(), entries.map((entry) => entry.path).sort(), "Solo se generan rutas de servicios allowlisted");
+assert.deepEqual(actualServicePaths.sort(), entries.map((entry) => entry.path).sort(), "Cada trabajo tiene ruta de detalle");
 const guidePaths = seoGuides.map((guide) => `/guias/${guide.slug}/`);
 const bookPaths = editorialManifest.map((item) => `/libros/${item.slug}/`);
 const expectedUrls = [...staticPaths, "/guias/", ...guidePaths, ...bookPaths, ...entries.map((entry) => entry.path)].map((path) => `https://cristal-sagrado.com${path}`);
@@ -121,13 +124,17 @@ for (const entry of entries) {
   const category = await readFile(new URL(`../dist/magia-${entry.service.category}/index.html`, import.meta.url), "utf8");
   assert.ok(category.includes(`href="${entry.path}"`), `Categoría enlaza ${entry.path}`);
   assert.ok(category.includes(`data-service-slug="${entry.service.slug}"`), `Categoría conserva servicio ${entry.path}`);
+  for (const field of ["benefits", "notFor"]) {
+    for (const value of entry.service[field]) assert.ok(html.includes(value.replaceAll("&", "&amp;")), `Detalle conserva ${field}: ${entry.path}`);
+  }
 }
 for (const guide of seoGuides) {
   const html = await readFile(new URL(`../dist/guias/${guide.slug}/index.html`, import.meta.url), "utf8");
   assert.ok(html.includes(`data-cta-location="seo_guide"`));
   for (const slug of guide.services) assert.ok(html.includes(`/${slug}/`), `Guía ${guide.slug} enlaza ${slug}`);
 }
-assert.ok(entries.length >= 8 && entries.length <= 12);
+assert.equal(entries.length, snapshot.services.length);
+assert.ok(curatedEntries.length >= 8 && curatedEntries.length <= 12);
 assert.ok(seoGuides.length >= 5 && seoGuides.length <= 6);
 for (const [oldPath, target] of Object.entries({
   "faq.html": "/faq/", "como-trabajamos.html": "/como-trabajamos/", "magia-blanca.html": "/magia-blanca/",
@@ -149,4 +156,4 @@ assert.deepEqual(
   "dist solo contiene las tres muestras autorizadas"
 );
 assert.ok(!allDistPaths.some((path) => /Eclipse_small|\.mp4$|^css[\\/]|^scripts[\\/]|^assets[\\/]js[\\/](data|whatsapp-contact)\.js$/.test(path)), "Sin assets legacy en dist");
-console.log(`${urls.length} URLs únicas: ${staticPaths.length} estáticas, ${bookPaths.length} fichas de libro, 1 hub de guías, ${seoGuides.length} guías y ${entries.length} landings SEO`);
+console.log(`${urls.length} URLs únicas: ${staticPaths.length} estáticas, ${bookPaths.length} fichas de libro, 1 hub de guías, ${seoGuides.length} guías y ${entries.length} fichas de trabajo`);

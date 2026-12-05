@@ -1,20 +1,3 @@
-export function wireViewMore(list) {
-  list.querySelectorAll(".serv-toggle").forEach((button) => {
-    button.addEventListener("click", () => {
-      const long = button.closest("li")?.querySelector(".serv-long");
-      if (long) {
-        long.hidden = !long.hidden;
-        button.textContent = long.hidden ? "Ver descripción completa" : "Mostrar menos";
-        return;
-      }
-      const description = button.closest("li")?.querySelector(".serv-desc");
-      if (!description) return;
-      description.classList.toggle("clamp-3");
-      button.textContent = description.classList.contains("clamp-3") ? "Ver descripción completa" : "Mostrar menos";
-    });
-  });
-}
-
 export function attachSearch(inputSelector = "#buscador-servicios", listSelector = "#lista-servicios") {
   const input = document.querySelector(inputSelector);
   const list = document.querySelector(listSelector);

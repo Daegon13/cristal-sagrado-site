@@ -41,7 +41,11 @@ for (const width of [320, 390, 430, 1366]) {
   for (const [category, expected] of Object.entries(counts)) {
     await call("Page.navigate", { url: `${origin}/magia-${category}/` });
     await pause(1000);
-    const state = await evaluate(`(() => ({ cards: [...document.querySelectorAll('.serv-card[data-id]')].map(card => ({ id: card.dataset.id, name: card.querySelector('.serv-title')?.textContent, price: card.querySelector('.serv-price')?.textContent, short: card.querySelector('.serv-desc')?.textContent, long: card.querySelector('.serv-long')?.textContent, longHidden: card.querySelector('.serv-long')?.hidden, intent: [...card.querySelectorAll('.serv-intent-chip')].map(x => x.textContent), idealFor: [...card.querySelectorAll('.serv-ideal-for li')].map(x => x.textContent), benefits: [...card.querySelectorAll('.serv-benefits li')].map(x => x.textContent), notFor: [...card.querySelectorAll('.serv-not-for li')].map(x => x.textContent) })), overflow: document.documentElement.scrollWidth > innerWidth + 2, preview: !!document.querySelector('.copy-preview-control') }))()`);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (await evaluate("!!document.querySelector('.serv-card[data-render-source=firestore]')")) break;
+      await pause(250);
+    }
+    const state = await evaluate(`(() => ({ cards: [...document.querySelectorAll('.serv-card[data-id]')].map(card => ({ id: card.dataset.id, source: card.dataset.renderSource, name: card.querySelector('.serv-title')?.textContent, price: card.querySelector('.serv-price')?.textContent, short: card.querySelector('.serv-desc')?.textContent, intent: [...card.querySelectorAll('.serv-intent-chip')].map(x => x.textContent), idealFor: [...card.querySelectorAll('.serv-ideal-for li')].map(x => x.textContent), detail: card.querySelector('.serv-detail-link')?.pathname, removed: !!card.querySelector('.serv-benefits, .serv-not-for, .serv-long, .serv-toggle') })), overflow: document.documentElement.scrollWidth > innerWidth + 2, preview: !!document.querySelector('.copy-preview-control') }))()`);
     assert.equal(state.cards.length, expected, `${width} ${category}: cantidad`);
     assert.equal(state.overflow, false, `${width} ${category}: desbordamiento`);
     assert.equal(state.preview, false, `${width} ${category}: sin selector`);
@@ -53,12 +57,13 @@ for (const width of [320, 390, 430, 1366]) {
       assert.equal(card.name.trim(), original.name.trim());
       assert.equal(card.price, `$${original.price}`);
       assert.equal(card.short, copy.descriptionShort);
-      assert.equal(card.long, copy.descriptionLong);
-      assert.equal(card.longHidden, true);
-      for (const field of ["intent", "idealFor", "benefits", "notFor"]) assert.deepEqual(card[field], copy[field]);
+      assert.equal(card.source, "firestore", `${width} ${category}: render dinámico`);
+      assert.equal(card.detail, `/magia-${category}/${original.slug}/`);
+      assert.equal(card.removed, false);
+      for (const field of ["intent", "idealFor"]) assert.deepEqual(card[field], copy[field]);
     }
-    const interaction = await evaluate(`(() => { const card = document.querySelector('.serv-card'); const button = card.querySelector('.serv-toggle'); button.click(); const expanded = card.querySelector('.serv-long')?.hidden === false; const search = document.querySelector('#buscador-servicios'); search.value = 'zz-no-existe-zz'; search.dispatchEvent(new Event('input')); const filtered = [...document.querySelectorAll('.serv-card')].every(x => x.hidden); search.value = ''; search.dispatchEvent(new Event('input')); return { expanded, filtered, restored: [...document.querySelectorAll('.serv-card')].every(x => !x.hidden) }; })()`);
-    assert.deepEqual(interaction, { expanded: true, filtered: true, restored: true });
+    const interaction = await evaluate(`(() => { const search = document.querySelector('#buscador-servicios'); search.value = 'zz-no-existe-zz'; search.dispatchEvent(new Event('input')); const filtered = [...document.querySelectorAll('.serv-card')].every(x => x.hidden); search.value = ''; search.dispatchEvent(new Event('input')); return { filtered, restored: [...document.querySelectorAll('.serv-card')].every(x => !x.hidden) }; })()`);
+    assert.deepEqual(interaction, { filtered: true, restored: true });
   }
 }
 for (const entry of selectedServices(snapshot)) {
@@ -70,9 +75,10 @@ for (const entry of selectedServices(snapshot)) {
   assert.equal(state.price, `$${source.get(entry.id).price}`, entry.path);
   assert.equal(state.preview, false, entry.path);
 }
+console.log(`QA Firestore: ${firestoreRequests.length} lecturas detectadas; excepciones JS: ${exceptions.length}${exceptions.length ? ` (${exceptions.join(", ")})` : ""}`);
 assert.ok(firestoreRequests.length > 0, "Se esperaba actualización dinámica desde Firestore");
 assert.ok(firestoreRequests.every((request) => request.method === "POST" || request.method === "GET"), "Solo lecturas públicas");
 assert.ok(firestoreRequests.every((request) => !/:commit|:batchWrite|Write\/channel/i.test(request.url)), "Sin endpoints de escritura Firestore");
 assert.deepEqual(exceptions, [], "Sin excepciones JavaScript");
 ws.close();
-console.log(`Copy oficial: 52 IDs, 4 categorías, 4 anchos, 10 fichas SEO, expansión, búsqueda y precios OK; ${firestoreRequests.length} consultas Firestore`);
+console.log(`Copy oficial: 52 IDs, 4 categorías, 4 anchos, 10 fichas SEO, render dinámico, búsqueda y precios OK; ${firestoreRequests.length} consultas Firestore`);

@@ -1,6 +1,6 @@
 // Archivo: /assets/js/data.js
 // RESPONSABILIDAD: Cargar y renderizar servicios por categoría (roja/blanca/negra/verde)
-// + buscador en vivo + ver más/menos, todo desde Firestore.
+// + buscador en vivo, todo desde Firestore.
 // Usa firebaseConfig desde /admin/config.js.
 // Nota: sin orderBy en Firestore para evitar índices; se ordena en cliente por `order`.
 
@@ -8,8 +8,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.3/fireba
 import { getFirestore, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.3/firebase-firestore.js";
 import { firebaseConfig } from "../../admin/config.js";
 import { normalizeService, compareServicesForPublic } from "./service-helpers.js";
-import { wireViewMore } from "./service-interactions.js";
-import { seoServices } from "../../src/data/seo-services.js";
 import { buildDirectServiceUrl } from "./whatsapp.js";
 import { applyApprovedServiceCopy } from "./approved-copy.js";
 
@@ -100,13 +98,20 @@ function appendIntentChips(card, intents) {
 function createServiceCard(service) {
   const li = document.createElement("li");
   li.className = "serv-card";
+  li.dataset.renderSource = "firestore";
   li.dataset.id = service.id;
   if (service.slug) li.dataset.slug = service.slug;
   li.dataset.category = service.category;
 
   const header = document.createElement("div");
   header.className = "serv-card-header";
-  header.appendChild(createTextElement("h3", "serv-title", service.name));
+  const title = document.createElement("h3");
+  title.className = "serv-title";
+  const titleLink = createTextElement("a", "", service.name);
+  const basePath = document.documentElement.dataset.basePath || "/";
+  titleLink.href = `${basePath.replace(/\/$/, "")}/magia-${service.category}/${service.slug}/`;
+  title.appendChild(titleLink);
+  header.appendChild(title);
   if (service.featured === true) {
     header.appendChild(createTextElement("span", "serv-featured-badge", "Destacado"));
   }
@@ -115,43 +120,22 @@ function createServiceCard(service) {
   if (service.descriptionShort) {
     li.appendChild(createTextElement("p", "serv-desc", service.descriptionShort));
   }
-  if (service.descriptionLong) {
-    const long = createTextElement("p", "serv-long", service.descriptionLong);
-    long.hidden = true;
-    li.appendChild(long);
-  }
-
-  if (seoServices.some((entry) => entry.id === service.id)) {
-    const link = createTextElement("a", "serv-detail-link", "Conocer este trabajo");
-    const base = document.documentElement.dataset.basePath || "/";
-    link.href = `${base.replace(/\/$/, "")}/magia-${service.category}/${service.slug}/`;
-    link.dataset.ctaLocation = "service_landing";
-    link.dataset.category = service.category;
-    li.appendChild(link);
-  }
-
   appendIntentChips(li, service.intent);
 
   const idealFor = createServiceSection("Ideal para", service.idealFor, "serv-ideal-for");
   if (idealFor) li.appendChild(idealFor);
 
-  const benefits = createServiceSection("Características y finalidades simbólicas", service.benefits, "serv-benefits");
-  if (benefits) li.appendChild(benefits);
-  const notFor = createServiceSection("No orientado a", service.notFor, "serv-not-for");
-  if (notFor) li.appendChild(notFor);
-
+  const footer = document.createElement("div");
+  footer.className = "serv-card-footer";
   const meta = document.createElement("div");
   meta.className = "serv-meta";
   if (service.price !== null) {
     meta.appendChild(createTextElement("span", "serv-price", `$${service.price}`));
   }
-  if (meta.childElementCount) li.appendChild(meta);
+  if (meta.childElementCount) footer.appendChild(meta);
 
-  if (service.descriptionLong) {
-    const btn = createTextElement("button", "serv-toggle", "Ver descripción completa");
-    btn.type = "button";
-    li.appendChild(btn);
-  }
+  const actions = document.createElement("div");
+  actions.className = "serv-actions";
 
   const serviceCta = createWhatsappCta(
     "Consultar este trabajo",
@@ -167,7 +151,17 @@ function createServiceCard(service) {
     delete serviceCta.dataset.whatsappTrigger;
     serviceCta.dataset.whatsappDirect = "";
   }
-  li.appendChild(serviceCta);
+  actions.appendChild(serviceCta);
+
+  const link = createTextElement("a", "serv-detail-link", "Ver descripción completa");
+  const base = document.documentElement.dataset.basePath || "/";
+  link.href = `${base.replace(/\/$/, "")}/magia-${service.category}/${service.slug}/`;
+  link.dataset.ctaLocation = "service_landing";
+  link.dataset.category = service.category;
+  link.dataset.serviceSlug = service.slug;
+  actions.appendChild(link);
+  footer.appendChild(actions);
+  li.appendChild(footer);
 
   return li;
 }
@@ -185,8 +179,6 @@ function renderMessageWithWhatsapp(container, className, message) {
   li.querySelector("[data-whatsapp-trigger]").dataset.ctaLocation = "contact_section";
   container.appendChild(li);
 }
-
-// Trunca/expande descripción
 
 // -------------------------
 // BLOQUE: Búsqueda en vivo (client-side)
@@ -237,8 +229,6 @@ export async function renderServices(containerSelector = "#lista-servicios", cat
     items.forEach((s) => {
       ul.appendChild(createServiceCard(s));
     });
-
-    wireViewMore(ul);
 
     if (options.searchSelector) document.querySelector(options.searchSelector)?.dispatchEvent(new Event("input"));
   } catch (err) {
