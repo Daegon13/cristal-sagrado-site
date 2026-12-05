@@ -78,3 +78,28 @@
   #serviceModal { width: min(100%, 390px); }
   #formService { min-width: 0; }
 }
+
+:root { --bg:#160f15; --panel:#261820; --border:#6c4450; --primary:#7d2944; --text:#fff5ec; --muted:#d9c7c7; --danger:#9b3049; }
+.topbar,.sidebar { background:#1b1118; }
+.topbar { border-bottom-color:#9c7959; }
+.btn { color:#fff8f0; font-weight:650; min-height:44px; }
+.btn:focus-visible,.tablink:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible { outline:3px solid #e9c98e; outline-offset:2px; }
+.service-item { border-color:#75505a; }
+.service-item .item-desc { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; margin:0; }
+.service-item .item-main { min-width:0; }
+.service-item .item-title { overflow-wrap:anywhere; }
+.service-item .item-meta { margin:0; }
+.editor-tabs { display:flex; gap:6px; overflow-x:auto; padding:4px 0 14px; position:sticky; top:0; background:var(--panel); z-index:1; }
+.editor-tabs button { border:1px solid #956f67; border-radius:999px; color:var(--text); background:transparent; padding:10px 14px; min-height:44px; cursor:pointer; }
+.editor-tabs button[aria-current="page"] { background:#7d2944; border-color:#d2ad78; }
+#formService [data-editor-tab][hidden] { display:none; }
+@media (max-width:600px) { .topbar { gap:8px; } .badge { max-width:35vw; overflow:hidden; text-overflow:ellipsis; } .service-item { flex-direction:column; align-items:stretch; } .item-actions { width:100%; } }
+.dashboard-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:16px 0; }
+.dashboard-stat { display:grid; gap:6px; }
+.dashboard-stat strong { color:#f0cf95; font-size:2rem; }
+.dashboard-recent { padding-left:1.2rem; line-height:1.8; overflow-wrap:anywhere; }
+.item-more { position:relative; }
+.item-more summary { border:1px solid #956f67; border-radius:10px; min-height:44px; padding:10px 12px; cursor:pointer; list-style:none; }
+.item-more[open] { display:flex; flex-wrap:wrap; gap:6px; width:100%; }
+.item-more[open] summary { width:100%; }
+.item-more button { min-height:44px; border:1px solid #956f67; border-radius:10px; background:#39212b; color:var(--text); cursor:pointer; }
