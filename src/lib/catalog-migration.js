@@ -10,6 +10,7 @@ export function catalogDocuments(snapshot, now = new Date().toISOString(), rawDo
   const seenPaths = new Set();
   const rawById = new Map(rawDocuments.map((item) => [item.id, item.data]));
   if (rawById.size !== rawDocuments.length) throw new Error("ID duplicado en respaldo raw");
+  const position = new Map(SERVICE_CATEGORIES.map((category) => [category, 0]));
   return getPublicServices(snapshot).map((service) => {
     if (seenIds.has(service.id)) throw new Error(`ID duplicado: ${service.id}`);
     seenIds.add(service.id);
@@ -24,7 +25,7 @@ export function catalogDocuments(snapshot, now = new Date().toISOString(), rawDo
     if (raw && Object.keys(raw).some((key) => !["active", "category", "description", "duration", "name", "order", "price", "updatedAt", "createdAt"].includes(key))) throw new Error(`Campo raw no mapeado: ${service.id}`);
     const document = {
       ...service,
-      ...(raw ? { description: raw.description } : {}),
+      order: position.get(service.category) + 1,
       currency: "UYU",
       tags: [],
       images: [],
@@ -33,16 +34,48 @@ export function catalogDocuments(snapshot, now = new Date().toISOString(), rawDo
       seo: seoById.has(service.id)
         ? { title: seoById.get(service.id).title, description: seoById.get(service.id).description }
         : { title: `${service.name} | Cristal Sagrado`, description: service.descriptionShort },
-      createdAt: raw?.createdAt || now,
+      createdAt: raw?.createdAt || service.updatedAt || now,
       updatedAt: service.updatedAt || now,
       version: 1
     };
+    position.set(service.category, document.order);
     for (const field of textFields) if (typeof document[field] !== "string" || !document[field].trim()) {
       if (field !== "ctaText") throw new Error(`Campo ${field} inválido: ${service.id}`);
     }
     for (const field of arrayFields) if (!Array.isArray(document[field]) || document[field].some((value) => typeof value !== "string")) throw new Error(`Campo ${field} inválido: ${service.id}`);
     return { id: service.id, data: document };
   });
+}
+
+// Solo la copia aprobada puede llenar campos visibles. El respaldo legacy se
+// compara para detectar ediciones concurrentes y se conserva fuera del catálogo.
+export function reconciliationPlan(source, target, legacy) {
+  const targetById = new Map(target.map((item) => [item.id, item]));
+  const legacyById = new Map(legacy.map((item) => [item.id, item.data]));
+  if (targetById.size !== target.length || legacyById.size !== legacy.length) throw new Error("IDs duplicados");
+  const sourceIds = new Set(source.map((item) => item.id));
+  const services = source.map(({ id, data }) => {
+    const current = targetById.get(id)?.data;
+    const old = legacyById.get(id);
+    const conflicts = [];
+    if (current && !old) conflicts.push("Documento existente sin respaldo legacy");
+    if (current?.version > 0) {
+      const changed = Object.keys(data).some((key) => JSON.stringify(current[key]) !== JSON.stringify(data[key])) || Object.keys(current).some((key) => !(key in data));
+      if (changed) conflicts.push("Documento CMS ya modificado; requiere revisión manual");
+    } else if (current && old) {
+      for (const key of Object.keys(old)) {
+        if (JSON.stringify(current[key]) !== JSON.stringify(old[key])) conflicts.push(`Cambio concurrente en ${key}`);
+      }
+    }
+    const fields = Object.entries(data).filter(([key, value]) => !current || JSON.stringify(current[key]) !== JSON.stringify(value)).map(([field, proposed]) => ({
+      field, previous: current?.[field] ?? null, proposed,
+      source: ["duration", "createdAt"].includes(field) ? "respaldo legacy" : ["currency", "status", "version", "seo", "updatedAt"].includes(field) ? "normalización CMS" : "catálogo público aprobado"
+    }));
+    for (const field of Object.keys(current || {}).filter((key) => !(key in data))) fields.push({ field, previous: current[field], proposed: null, source: "retiro de campo legacy" });
+    const action = conflicts.length ? "conflict" : !current ? "create" : fields.length ? "update" : "identical";
+    return { id, action, fields, conflicts, updateTime: targetById.get(id)?.updateTime ?? null };
+  });
+  return { services, counts: Object.fromEntries(["create", "update", "identical", "conflict"].map((action) => [action, services.filter((item) => item.action === action).length])), extra: target.filter(({ id }) => !sourceIds.has(id)).map(({ id }) => id) };
 }
 
 // Compara únicamente campos del origen: metadatos adicionales del admin se conservan.

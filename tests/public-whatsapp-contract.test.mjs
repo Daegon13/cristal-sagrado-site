@@ -9,7 +9,7 @@ test("los CTA genéricos conservan fallback guiado y los servicios publicados ti
   for (const name of components) assert.doesNotMatch(read(`../src/components/${name}`), /https:\/\/(?:wa\.me|api\.whatsapp\.com)/, name);
   const data = read("../assets/js/data.js");
   assert.doesNotMatch(data, /target\s*=\s*["']_blank/);
-  assert.match(data, /buildDirectServiceUrl\(service\.name\)/);
+  assert.match(data, /buildDirectServiceUrl\(service\.name, service\.ctaText\)/);
   assert.match(data, /dataset\.whatsappDirect/);
   assert.match(data, /dataset\.whatsappTrigger/);
   const trigger = read("../src/components/WhatsAppCTA.astro");
@@ -19,7 +19,7 @@ test("los CTA genéricos conservan fallback guiado y los servicios publicados ti
   assert.match(data, /createTextElement\("a", "serv-cta"/);
   assert.match(data, /#formulario/);
   assert.match(read("../src/components/ServiceCategory.astro"), /serviceName=\{service\.name\}[^>]+direct \/>/);
-  assert.match(read("../src/components/SeoServicePage.astro"), /category=\{service\.category\} direct/);
+  assert.match(read("../src/components/SeoServicePage.astro"), /ctaText=\{service\.ctaText\} category=\{service\.category\} direct/);
 });
 
 test("la salida pública se construye solo después de validar y conserva contexto", () => {
@@ -42,8 +42,8 @@ test("la salida pública se construye solo después de validar y conserva contex
   assert.match(events, /event\.preventDefault\(\); return;/);
 });
 
-test("admin conserva su vista previa independiente", () => {
+test("admin comparte el generador del CTA directo con la web", () => {
   const admin = read("../admin/service-form-helpers.js");
-  assert.match(admin, /buildWhatsappPreviewMessage/);
+  assert.match(admin, /buildDirectServiceUrl/);
   assert.doesNotMatch(admin, /whatsapp-contact/);
 });

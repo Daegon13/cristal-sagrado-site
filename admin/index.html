@@ -35,18 +35,27 @@
   <main class="container">
     <aside class="sidebar">
       <nav>
-  <button class="tablink active" data-tab="tab-config">Configuración</button>
+  <button class="tablink active" data-tab="tab-home" type="button">Inicio</button>
+  <button class="tablink" data-tab="tab-servicios" type="button">Trabajos</button>
     <a class="tablink" data-tab="tab-servicios" href="?cat=roja">Magia roja</a>
     <a class="tablink" data-tab="tab-servicios" href="?cat=blanca">Magia blanca</a>
     <a class="tablink" data-tab="tab-servicios" href="?cat=negra">Magia negra</a>
     <a class="tablink" data-tab="tab-servicios" href="?cat=verde">Magia verde</a>
+    <button class="tablink" data-tab="tab-config" type="button">Configuración</button>
     </nav>
 
     </aside>
 
     <section class="content">
+      <section id="tab-home" class="tab active">
+        <h2>Inicio</h2>
+        <p id="dashboardSync" class="card" aria-live="polite">Comprobando estado de la web…</p>
+        <div id="dashboardSummary" class="dashboard-grid" aria-live="polite"></div>
+        <section class="card"><h3>Últimas modificaciones</h3><ul id="dashboardRecent" class="dashboard-recent"></ul></section>
+        <button id="dashboardWork" type="button" class="btn">Ver trabajos</button>
+      </section>
       <!-- TAB: Configuración global del sitio -->
-      <section id="tab-config" class="tab active">
+      <section id="tab-config" class="tab">
         <h2>Configuración del sitio</h2>
         <!--
           FORM: Ajustes generales visibles en la web pública.
@@ -115,6 +124,7 @@
           <label>Estado <select id="serviceStatusFilter"><option value="all">Todos</option><option value="published">Publicados</option><option value="draft">Con borrador</option><option value="unpublished">Despublicados</option><option value="archived">Archivados</option></select></label>
         </div>
         <p class="muted">Guardar crea un borrador privado. Publicar actualiza el catálogo en el próximo build automático.</p>
+        <p id="serviceResultCount" class="muted" aria-live="polite"></p>
         <ul id="servicesList" class="list"></ul>
 
         <section class="card legacy-diagnostics" aria-labelledby="legacyDiagnosticsTitle">
@@ -140,25 +150,24 @@
                 <!-- Botón de cierre en forma de "X" -->
             <button type="button" id="closeServiceModal" class="close-btn">✖</button>
 
-            <fieldset class="form-block">
+            <nav class="editor-tabs" aria-label="Secciones del trabajo">
+              <button type="button" data-editor-button="general" aria-current="page">General</button>
+              <button type="button" data-editor-button="content">Contenido</button>
+              <button type="button" data-editor-button="images">Imágenes</button>
+              <button type="button" data-editor-button="advanced">Avanzado</button>
+            </nav>
+
+            <fieldset class="form-block" data-editor-tab="general">
               <legend>Datos básicos</legend>
               <div class="grid">
                 <label>
                   <span>Nombre</span>
                   <input type="text" name="name" placeholder="Limpieza energética" />
                 </label>
-                <label>
-                  <span>Slug</span>
-                  <input type="text" name="slug" placeholder="limpieza-energetica" />
-                </label>
-                <label class="full">
-                  <span>Texto anterior (archivo)</span>
-                  <textarea name="description" rows="3" placeholder="Texto anterior, conservado para consulta"></textarea>
-                </label>
               </div>
             </fieldset>
 
-            <fieldset class="form-block">
+            <fieldset class="form-block" data-editor-tab="content">
               <legend>Textos que se ven en la web</legend>
               <label>
                 <span>Descripción corta</span>
@@ -170,7 +179,7 @@
               </label>
             </fieldset>
 
-            <fieldset class="form-block">
+            <fieldset class="form-block" data-editor-tab="content">
               <legend>Orientación y alcance</legend>
               <p class="muted form-help">Escribí un ítem por línea. Las líneas vacías se ignoran.</p>
               <div class="grid">
@@ -193,20 +202,21 @@
               </div>
             </fieldset>
 
-            <fieldset class="form-block">
+            <fieldset class="form-block" data-editor-tab="images">
               <legend>Imágenes y etiquetas</legend>
               <p class="muted">Una URL HTTPS o etiqueta por línea. La imagen principal es la primera.</p>
               <label>Imágenes <textarea name="images" rows="3" placeholder="https://.../imagen.webp"></textarea></label>
-              <label>Etiquetas <textarea name="tags" rows="3"></textarea></label>
+              <p class="muted">La primera imagen se usa como portada. La carga de archivos todavía no está disponible.</p>
             </fieldset>
 
-            <fieldset class="form-block">
+            <fieldset class="form-block" data-editor-tab="advanced">
               <legend>SEO</legend>
+              <label>URL permanente <input type="text" name="slug" placeholder="limpieza-energetica" /></label>
               <label>Título <input type="text" name="seoTitle" maxlength="120" /></label>
               <label>Metadescripción <textarea name="seoDescription" rows="3" maxlength="300"></textarea></label>
             </fieldset>
 
-            <fieldset class="form-block">
+            <fieldset class="form-block" data-editor-tab="general">
               <legend>Precio y orden</legend>
               <input type="hidden" name="currency" value="UYU" />
               <div class="grid">
@@ -218,10 +228,7 @@
                   <span>Duración (días)</span>
                   <input type="number" name="duration" min="0" step="1" placeholder="7" />
                 </label>
-                <label>
-                  <span>Orden</span>
-                  <input type="number" name="order" step="1" placeholder="0" />
-                </label>
+                <input type="hidden" name="order" value="0" />
               </div>
               <div class="switch-row">
                 <label class="switch">
@@ -231,7 +238,7 @@
               </div>
             </fieldset>
 
-            <fieldset class="form-block">
+            <fieldset class="form-block" data-editor-tab="advanced">
               <legend>CTA WhatsApp</legend>
               <label>
                 <span>Texto personalizado del mensaje</span>
@@ -247,7 +254,7 @@
             <div id="serviceDiagnostics" class="diagnostics" hidden></div>
 
             <section class="form-block" aria-label="Vista previa del trabajo">
-              <label>Vista previa <select id="servicePreviewMode"><option value="mobile">Móvil</option><option value="desktop">Escritorio</option></select></label>
+              <label>Vista previa <select id="servicePreviewMode"><option value="mobile-card">Tarjeta móvil</option><option value="desktop-card">Tarjeta escritorio</option><option value="mobile-detail">Ficha móvil</option><option value="desktop-detail">Ficha escritorio</option></select></label>
               <div id="servicePreview" class="service-preview preview-mobile"></div>
             </section>
 
@@ -267,7 +274,7 @@
     BLOQUE: Pantalla de autenticación (email/contraseña) superpuesta sobre el panel si no hay login.
   -->
   <div id="authOverlay" class="auth">
-    <form id="formLogin" class="card auth__card">
+    <form id="formLogin" method="post" class="card auth__card">
       <h2>Iniciar sesión</h2>
       <label>
         <span>Email</span>

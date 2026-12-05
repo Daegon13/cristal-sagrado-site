@@ -1,5 +1,5 @@
 import { slugifyServiceName } from "../assets/js/service-helpers.js";
-import { WHATSAPP_NUMBER, buildWhatsappUrl, buildWhatsappPreviewMessage } from "../assets/js/whatsapp.js";
+import { WHATSAPP_NUMBER, buildDirectServiceUrl } from "../assets/js/whatsapp.js";
 
 const ARRAY_FIELDS = ["intent", "benefits", "idealFor", "notFor"];
 
@@ -35,11 +35,13 @@ export function sanitizeSlug(value, fallbackName = "") {
 }
 
 export function getServiceWhatsappMessage({ name = "", ctaText = "" } = {}) {
-  return buildWhatsappPreviewMessage({ serviceName: name, ctaText });
+  const url = buildDirectServiceUrl(name, ctaText);
+  return url ? new URL(url).searchParams.get("text") : "";
 }
 
 export function buildServiceWhatsappPreviewUrl(service, whatsappNumber = WHATSAPP_NUMBER) {
-  return buildWhatsappUrl(getServiceWhatsappMessage(service), whatsappNumber);
+  const url = buildDirectServiceUrl(service.name, service.ctaText);
+  return url ? url.replace(`wa.me/${WHATSAPP_NUMBER}`, `wa.me/${whatsappNumber}`) : "";
 }
 
 export function serviceFormDataToPayload(formData, { category, existing = null, now = new Date() } = {}) {
@@ -47,7 +49,6 @@ export function serviceFormDataToPayload(formData, { category, existing = null, 
   const payload = {
     name,
     category: String(category ?? formData.get("category") ?? "").trim(),
-    description: String(formData.get("description") ?? "").trim(),
     price: parseOptionalNumber(formData.get("price")),
     duration: parseOptionalNumber(formData.get("duration")),
     order: parseOptionalNumber(formData.get("order"), 0),

@@ -35,7 +35,15 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Compare Firestore with deployed catalog
+        if: github.event_name == 'schedule'
+        id: catalog_revision
+        run: node scripts/catalog-revision.mjs check
+        env:
+          CATALOG_CMS_ENABLED: ${{ vars.CATALOG_CMS_ENABLED }}
+
       - name: Build static Astro site
+        if: github.event_name != 'schedule' || steps.catalog_revision.outputs.changed == 'true'
         run: npm run build
         env:
           CATALOG_CMS_ENABLED: ${{ vars.CATALOG_CMS_ENABLED }}
@@ -43,12 +51,15 @@ jobs:
           PUBLIC_UMAMI_SCRIPT_URL: ${{ vars.PUBLIC_UMAMI_SCRIPT_URL }}
 
       - name: Check built site
+        if: github.event_name != 'schedule' || steps.catalog_revision.outputs.changed == 'true'
         run: npm run test:build
 
       - name: Disable Jekyll processing
+        if: github.event_name != 'schedule' || steps.catalog_revision.outputs.changed == 'true'
         run: touch dist/.nojekyll
 
       - name: Deploy to gh-pages (keep PR/branch previews)
+        if: github.event_name != 'schedule' || steps.catalog_revision.outputs.changed == 'true'
         uses: JamesIves/github-pages-deploy-action@v4
         with:
           branch: gh-pages

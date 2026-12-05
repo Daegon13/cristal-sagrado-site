@@ -75,6 +75,30 @@ export async function changePublication(db, id, status, actor) {
   });
 }
 
+export async function reorderServices(db, orderedIds, category, actor) {
+  if (!Array.isArray(orderedIds) || !orderedIds.length || new Set(orderedIds).size !== orderedIds.length) throw new Error("Orden inválido");
+  return runTransaction(db, async (tx) => {
+    const services = await Promise.all(orderedIds.map((id) => tx.get(doc(db, "services", id))));
+    const drafts = await Promise.all(orderedIds.map((id) => tx.get(doc(db, "serviceDrafts", id))));
+    if (services.some((item) => !item.exists() || item.data().category !== category)) throw new Error("La lista cambió; recargá antes de ordenar");
+    const now = new Date().toISOString();
+    services.forEach((item, index) => {
+      const id = orderedIds[index];
+      const previous = item.data();
+      const order = index + 1;
+      if (previous.order === order) return;
+      const content = { ...previous, order, version: previous.version + 1, updatedAt: now };
+      tx.set(item.ref, content);
+      tx.set(doc(db, "serviceHistory", id, "versions", String(content.version)), { content, actor, action: "reorder", at: now });
+      if (drafts[index].exists()) {
+        const draft = drafts[index].data();
+        if (draft.baseVersion !== previous.version) throw new Error("Un borrador quedó desactualizado; revisalo antes de ordenar");
+        tx.set(drafts[index].ref, { ...draft, content: { ...draft.content, order }, baseVersion: content.version });
+      }
+    });
+  });
+}
+
 export async function restoreVersion(db, id, version, actor) {
   const versionRef = doc(db, "serviceHistory", id, "versions", String(version));
   const serviceRef = doc(db, "services", id);

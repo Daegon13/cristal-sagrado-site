@@ -5,3 +5,5 @@ dist/
 firebase-debug.log
 firestore-debug.log
 .firebase/
+public/catalog-revision.json
+public/admin/

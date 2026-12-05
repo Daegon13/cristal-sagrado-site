@@ -19,9 +19,12 @@ try {
   const admin = env.authenticatedContext("editor", { admin: true }).firestore();
   const visitor = env.unauthenticatedContext().firestore();
   const ref = doc(admin, "services", initial.id);
-  await setDoc(ref, initial.data);
-  await setDoc(doc(admin, "servicePaths", `${initial.data.category}_${initial.data.slug}`), { id: initial.id });
-  await setDoc(doc(admin, "serviceHistory", initial.id, "versions", "1"), { content: initial.data, action: "migration", actor: "migration" });
+  await env.withSecurityRulesDisabled(async (context) => {
+    const seed = context.firestore();
+    await setDoc(doc(seed, "services", initial.id), initial.data);
+    await setDoc(doc(seed, "servicePaths", `${initial.data.category}_${initial.data.slug}`), { id: initial.id });
+    await setDoc(doc(seed, "serviceHistory", initial.id, "versions", "1"), { content: initial.data, action: "migration", actor: "migration", at: new Date().toISOString() });
+  });
 
   const changed = { ...initial.data, price: initial.data.price + 100, descriptionShort: "Nueva descripción publicada" };
   await saveDraft(admin, initial.id, changed);

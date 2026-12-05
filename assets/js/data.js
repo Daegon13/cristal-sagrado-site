@@ -142,7 +142,7 @@ function createServiceCard(service) {
   serviceCta.dataset.serviceSlug = service.slug || "";
   serviceCta.dataset.category = service.category;
   serviceCta.dataset.ctaLocation = "service_card";
-  const directHref = buildDirectServiceUrl(service.name);
+  const directHref = buildDirectServiceUrl(service.name, service.ctaText);
   if (directHref) {
     serviceCta.href = directHref;
     delete serviceCta.dataset.whatsappTrigger;

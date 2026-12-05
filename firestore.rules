@@ -16,28 +16,53 @@ service cloud.firestore {
       && d.category in ['roja', 'blanca', 'negra', 'verde']
       && d.slug is string && d.slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
       && d.descriptionShort is string && d.descriptionLong is string
+      && d.descriptionShort.size() > 0 && d.descriptionShort.size() <= 4000
+      && d.descriptionLong.size() > 0 && d.descriptionLong.size() <= 12000
       && (d.price == null || (d.price is number && d.price >= 0))
-      && d.order is number && d.active is bool && d.featured is bool
+      && d.currency == 'UYU'
+      && (d.duration == null || (d.duration is number && d.duration >= 0 && d.duration <= 365))
+      && d.order is int && d.order >= 0 && d.order <= 1000
+      && d.active is bool && d.featured is bool
       && d.status in ['published', 'unpublished', 'archived']
+      && d.active == (d.status == 'published')
       && d.version is int && d.version > 0
       && d.updatedAt is string && d.createdAt is string
-      && d.intent is list && d.benefits is list && d.idealFor is list && d.notFor is list;
+      && d.intent is list && d.benefits is list && d.idealFor is list && d.notFor is list
+      && d.intent.size() <= 20 && d.benefits.size() <= 20 && d.idealFor.size() <= 20 && d.notFor.size() <= 20
+      && d.tags is list && d.tags.size() <= 20 && d.images is list && d.images.size() <= 10
+      && d.ctaText is string && d.ctaText.size() <= 500
+      && d.seo is map && d.seo.keys().hasOnly(['title', 'description'])
+      && d.seo.title is string && d.seo.title.size() <= 120
+      && d.seo.description is string && d.seo.description.size() <= 300;
+    }
+    function hasMatchingHistory(id) {
+      let h = getAfter(/databases/$(database)/documents/serviceHistory/$(id)/versions/$(string(request.resource.data.version))).data;
+      return h.content == request.resource.data && h.actor is string && h.actor.size() > 0;
     }
     match /services/{id} {
       allow get, list: if admin() || resource.data.active == true;
       allow create: if admin() && validService() && request.resource.data.id == id
-        && request.resource.data.version == 1 && request.resource.data.active == true;
+        && request.resource.data.version == 1 && request.resource.data.active == true
+        && hasMatchingHistory(id);
       allow update: if admin() && validService() && request.resource.data.id == id
         && request.resource.data.version == resource.data.version + 1
         && request.resource.data.slug == resource.data.slug
-        && request.resource.data.category == resource.data.category;
+        && request.resource.data.category == resource.data.category
+        && hasMatchingHistory(id);
       allow delete: if false;
     }
     match /serviceDrafts/{id} {
       allow read, create, update, delete: if admin();
     }
     match /serviceHistory/{id}/versions/{version} {
-      allow read, create: if admin();
+      allow read: if admin();
+      allow create: if admin()
+        && request.resource.data.keys().hasAll(['content', 'actor', 'action', 'at'])
+        && request.resource.data.content is map
+        && request.resource.data.content.id == id
+        && request.resource.data.content.version == int(version)
+        && request.resource.data.actor == request.auth.uid
+        && request.resource.data.at is string;
       allow update, delete: if false;
     }
     match /servicePaths/{path} {

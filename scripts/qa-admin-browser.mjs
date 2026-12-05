@@ -18,7 +18,7 @@ const firestoreRequests = [];
 ws.addEventListener("message", ({ data }) => {
   const message = JSON.parse(data);
   if (message.method === "Runtime.exceptionThrown") exceptions.push(message.params.exceptionDetails.text);
-  if (message.method === "Network.requestWillBeSent" && /(?:firestore\.googleapis\.com|:8080\/)/.test(message.params.request.url)) firestoreRequests.push(message.params.request.url);
+  if (message.method === "Network.requestWillBeSent" && /(?:firestore\.googleapis\.com|:(?:8080|18080)\/)/.test(message.params.request.url)) firestoreRequests.push(message.params.request.url);
   const job = pending.get(message.id);
   if (!job) return;
   pending.delete(message.id);
@@ -48,28 +48,50 @@ try {
   await call("Runtime.enable");
   await call("Network.enable");
   await call("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
-  await call("Page.navigate", { url: `${origin}/admin/?emulator=1` });
+  await call("Page.navigate", { url: `${origin}/admin/?emulator=${process.env.QA_EMULATOR || "1"}` });
   await waitFor("!!document.getElementById('formLogin')", "formulario login");
-  await pause(1200);
+  await waitFor("document.documentElement.dataset.adminReady === 'true'", "módulo Admin cargado");
   await evaluate(`(() => { const f=document.getElementById('formLogin'); f.elements.namedItem('email').value=${JSON.stringify(credentials.email)}; f.elements.namedItem('password').value=${JSON.stringify(credentials.password)}; f.requestSubmit(); return true; })()`);
   const count = await waitFor("document.querySelectorAll('#servicesList .service-item').length", "lista de trabajos");
   assert.equal(count, 19, "18 trabajos originales y uno creado en la prueba de publicación");
+  await waitFor("document.querySelectorAll('#dashboardSummary .dashboard-stat').length === 7", "resumen real del panel");
+  await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await screenshot("admin2-after-home-mobile.jpg");
+  await call("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   await evaluate("document.querySelector('a.tablink[href*=\"cat=roja\"]').click()\ntrue");
   await waitFor("document.getElementById('tab-servicios').classList.contains('active')", "pestaña servicios");
+  await pause(500);
+  const readsBeforeSearch = firestoreRequests.length;
+  assert.equal(await evaluate("(() => { const input=document.getElementById('serviceSearch'); input.value='lazo carmesi'; input.dispatchEvent(new Event('input')); return document.querySelectorAll('#servicesList .service-item').length; })()"), 1, "Búsqueda sin acentos");
+  assert.equal(firestoreRequests.length, readsBeforeSearch, "Buscar no consulta Firestore");
+  await evaluate("(() => { const input=document.getElementById('serviceSearch'); input.value=''; input.dispatchEvent(new Event('input')); return true; })()");
   assert.equal(await evaluate("document.documentElement.scrollWidth > innerWidth + 2"), false);
-  await screenshot("cms-admin-desktop.jpg");
+  await screenshot("admin2-after-desktop.jpg");
+
+  for (const width of [320, 360, 390, 414, 768, 1024, 1440]) {
+    await call("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 414 });
+    await pause(100);
+    assert.equal(await evaluate("document.documentElement.scrollWidth > innerWidth + 2"), false, `Lista sin scroll horizontal a ${width}px`);
+    if (width === 320) await screenshot("admin2-after-list-320.jpg");
+  }
 
   await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await pause(350);
-  await screenshot("cms-admin-mobile-list.jpg");
+  await screenshot("admin2-after-mobile-list.jpg");
   await evaluate("document.querySelector('#servicesList .service-item [data-act=edit]').click()\ntrue");
   await waitFor("document.getElementById('serviceModal').open", "editor móvil");
-  assert.equal(await evaluate("document.documentElement.scrollWidth > innerWidth + 2"), false);
-  assert.equal(await evaluate("document.getElementById('formService').scrollWidth > document.getElementById('formService').clientWidth + 2"), false);
-  await screenshot("cms-admin-mobile.jpg");
+  for (const width of [320, 360, 390, 414, 768, 1024, 1440]) {
+    await call("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 414 });
+    await pause(100);
+    assert.equal(await evaluate("document.documentElement.scrollWidth > innerWidth + 2"), false, `Editor sin scroll de página a ${width}px`);
+    assert.equal(await evaluate("document.getElementById('formService').scrollWidth > document.getElementById('formService').clientWidth + 2"), false, `Editor sin desborde a ${width}px`);
+    if (width === 320) await screenshot("admin2-after-editor-320.jpg");
+  }
+  await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await screenshot("admin2-after-mobile-editor.jpg");
   await evaluate("(() => { const form=document.getElementById('formService'); form.scrollTop=form.scrollHeight; return true; })()");
   await pause(150);
-  await screenshot("cms-admin-mobile-actions.jpg");
+  await screenshot("admin2-after-mobile-actions.jpg");
 
   const before = firestoreRequests.length;
   await call("Page.navigate", { url: `${origin}/magia-roja/` });
@@ -78,7 +100,7 @@ try {
   assert.equal(await evaluate("document.documentElement.scrollWidth > innerWidth + 2"), false);
   assert.equal(await evaluate("document.querySelector('[data-cms-static]')?.getAttribute('data-cms-static')"), "true");
   assert.equal(firestoreRequests.length - before, 0, "La categoría CMS no consulta Firestore en el navegador");
-  await screenshot("cms-category-mobile.jpg");
+  await screenshot("admin2-after-category-mobile.jpg");
   assert.deepEqual(exceptions, [], "Sin excepciones JavaScript");
   console.log(`Chrome QA: admin 19 trabajos tras publicación de prueba, login emulado, editor móvil, categoría HTML sin lecturas cliente; ${firestoreRequests.length} lecturas admin`);
 } finally { ws.close(); }

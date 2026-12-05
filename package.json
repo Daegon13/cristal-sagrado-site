@@ -6,9 +6,10 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "predev": "node scripts/sync-admin.mjs",
     "dev": "astro dev",
     "sync:services": "node scripts/sync-public-services.mjs",
-    "prebuild": "npm run sync:services && node scripts/check-catalog-prebuild.mjs",
+    "prebuild": "node scripts/sync-admin.mjs && npm run sync:services && node scripts/check-catalog-prebuild.mjs && node scripts/catalog-revision.mjs build",
     "prepare:copy": "node scripts/prepare-approved-copy.mjs --write",
     "check:approved-copy": "node scripts/prepare-approved-copy.mjs",
     "build": "astro build",

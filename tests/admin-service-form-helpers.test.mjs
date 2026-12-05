@@ -33,7 +33,6 @@ const payload = serviceFormDataToPayload(formData, { category: 'roja', now });
 assert.deepEqual(payload, {
   name: 'Tarot del amor',
   category: 'roja',
-  description: 'Legacy',
   price: 1500,
   duration: 7,
   order: 3,
@@ -60,7 +59,7 @@ assert.equal(uncheckedPayload.createdAt, undefined);
 assert.equal(uncheckedPayload.order, 0);
 
 const preview = buildServiceWhatsappPreviewUrl({ name: 'Tarot & amor' });
-assert.equal(decodeURIComponent(preview.split('text=')[1]), 'Hola Luz, llego desde la web de Cristal Sagrado. Quiero consultar por Tarot & amor. Mi situación es:');
+assert.equal(decodeURIComponent(preview.split('text=')[1]), 'Hola Luz, llego desde la web de Cristal Sagrado.\nQuiero consultar por Tarot & amor. ¿Podés contarme el precio vigente, las condiciones y cómo se realiza?');
 assert.ok(preview.startsWith('https://wa.me/59896106373?text='));
 
 console.log('admin service form helpers ok');
