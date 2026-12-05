@@ -83,32 +83,25 @@ try {
             overflow: document.documentElement.scrollWidth > innerWidth + 1,
             cards: [...document.querySelectorAll('.serv-card[data-id]')].map(card => ({
               id: card.dataset.id, source: card.dataset.renderSource, card: box(card),
-              cta: box(card.querySelector('.serv-actions .serv-cta')),
-              detail: box(card.querySelector('.serv-actions .serv-detail-link')),
+              cta: box(card.querySelector('.serv-card-footer .serv-cta')),
               footer: box(card.querySelector('.serv-card-footer')),
               price: card.querySelector('.serv-price')?.textContent,
-              href: card.querySelector('.serv-detail-link')?.pathname,
-              hasRemoved: !!card.querySelector('.serv-benefits, .serv-not-for, .serv-long, .serv-toggle'),
+              href: card.querySelector('.serv-title a')?.pathname,
+              hasRemoved: !!card.querySelector('.serv-benefits, .serv-not-for, .serv-long, .serv-toggle, .serv-detail-link, .serv-actions'),
               longName: card.querySelector('.serv-title')?.textContent
             }))
           };
         })()`);
         assert.equal(state.overflow, false, `${width} ${category}: desbordamiento horizontal`);
         assert.equal(state.cards.length, counts[category], `${width} ${category}: cantidad de trabajos`);
-        if (width <= 480) assert.ok(state.cards.every(({ cta, detail }) => detail.y >= cta.bottom - 1), `${width} ${category}: acciones deben apilarse`);
-        if (width === 960) assert.ok(state.cards.some(({ cta, detail }) => detail.x >= cta.right - 1 && Math.abs(detail.y - cta.y) < 2), `${width} ${category}: falta fila cuando cabe`);
         for (const card of state.cards) {
           if (mode === "dynamic") assert.equal(card.source, "firestore", `${width} ${category} ${card.id}: render dinámico`);
-          const { cta, detail } = card;
-          const vertical = detail.y >= cta.bottom - 1;
-          const horizontal = detail.x >= cta.right - 1;
-          assert.ok(vertical || horizontal, `${width} ${category} ${card.id}: acciones superpuestas`);
-          assert.ok(vertical ? detail.y - cta.bottom >= 11.5 : detail.x - cta.right >= 11.5, `${width} ${category} ${card.id}: separación menor que 12 px`);
-          assert.ok(cta.height >= 43.5 && detail.height >= 43.5, `${width} ${category} ${card.id}: área táctil`);
-          assert.ok(cta.right <= card.card.right + 1 && detail.right <= card.card.right + 1, `${width} ${category} ${card.id}: acción fuera de la ficha`);
-          if (vertical) assert.ok(Math.abs(cta.width - card.footer.width) < 2, `${width} ${category} ${card.id}: CTA no ocupa el ancho`);
+          const { cta } = card;
+          assert.ok(cta.height >= 43.5, `${width} ${category} ${card.id}: área táctil`);
+          assert.ok(cta.right <= card.card.right + 1, `${width} ${category} ${card.id}: CTA fuera de la ficha`);
+          assert.ok(Math.abs(cta.width - card.footer.width) < 2, `${width} ${category} ${card.id}: CTA no ocupa el ancho`);
           assert.equal(card.hasRemoved, false, `${width} ${category} ${card.id}: bloque retirado reapareció`);
-          assert.ok(card.href?.includes(`/magia-${category}/`), `${width} ${category} ${card.id}: enlace de detalle`);
+          assert.ok(card.href?.includes(`/magia-${category}/`), `${width} ${category} ${card.id}: enlace del nombre`);
           assert.ok(card.price?.startsWith("$"), `${width} ${category} ${card.id}: precio`);
         }
         console.log(`${width}px magia-${category}: ${state.cards.length} fichas OK`);
@@ -126,25 +119,25 @@ try {
       const card = document.querySelector('.serv-card');
       const search = document.querySelector('#buscador-servicios');
       const cta = card.querySelector('.serv-cta');
-      const detail = card.querySelector('.serv-detail-link');
+      const title = card.querySelector('.serv-title a');
       const events = []; window.umami = { track: (name, data) => events.push({name, data}) };
       cta.addEventListener('click', event => event.preventDefault(), {once:true});
-      detail.addEventListener('click', event => event.preventDefault(), {once:true});
-      cta.click(); detail.click();
+      title.addEventListener('click', event => event.preventDefault(), {once:true});
+      cta.click(); title.click();
       search.value = 'zz-no-existe-zz'; search.dispatchEvent(new Event('input'));
       const filtered = [...document.querySelectorAll('.serv-card')].every(item => item.hidden);
       search.value = ''; search.dispatchEvent(new Event('input'));
-      cta.focus();
+      title.focus();
       return { filtered, restored: [...document.querySelectorAll('.serv-card')].every(item => !item.hidden),
         events: events.map(item => item.name),
-        detailHref: detail.href, ctaHref: cta.href };
+        detailHref: title.href, ctaHref: cta.href };
     })()`);
     assert.equal(interaction.filtered, true);
     assert.equal(interaction.restored, true);
     await call("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
     await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
-    const focus = await evaluate("({ detailFocused: document.activeElement?.classList.contains('serv-detail-link'), outline: getComputedStyle(document.activeElement).outlineStyle })");
-    assert.equal(focus.detailFocused, true, "Tab llega al enlace de detalle");
+    const focus = await evaluate("({ ctaFocused: document.activeElement?.classList.contains('serv-cta'), outline: getComputedStyle(document.activeElement).outlineStyle })");
+    assert.equal(focus.ctaFocused, true, "Tab llega al CTA");
     assert.notEqual(focus.outline, "none", "Foco visible por teclado");
     for (const event of ["wa_direct_outbound", "wa_outbound", "service_wa", "service_detail"]) {
       assert.equal(interaction.events.filter((name) => name === event).length, 1, `${event}: exactamente un evento`);
@@ -154,7 +147,8 @@ try {
     assert.equal(detail.status, 200);
     const html = await detail.text();
     assert.ok(html.includes("Características y finalidades simbólicas") && html.includes("No orientado a"));
-    console.log("Búsqueda, foco, enlaces y eventos de consulta/detalle OK");
+    assert.ok(!html.includes("Sobre este trabajo") && !html.includes("seo-service-copy"));
+    console.log("Búsqueda, foco, CTA, enlace del nombre y eventos OK");
   }
 } finally {
   ws.close();

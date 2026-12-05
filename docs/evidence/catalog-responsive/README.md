@@ -10,8 +10,8 @@ Rama: `fix/catalog-responsive-conversion-ux`. Referencia anterior: `282cdce`.
 
 Las capturas se hicieron con Chrome automatizado mediante el protocolo de depuración. Las anteriores usan el checkout base aislado; las posteriores muestran las fichas reemplazadas por Firestore. Los archivos están fuera de `public/` y no entran en `dist/`.
 
-La prueba `scripts/qa-catalog-responsive.mjs` verificó las cuatro categorías en 320, 360, 375, 390, 414, 480, 768, 960, 1024, 1280, 1440 y 1920 px: 48 combinaciones, sin desbordes ni solapamientos, separación mínima de 12 px y objetivos táctiles de al menos 44 px. También verificó búsqueda, foco por Tab, enlaces, precio, ausencia de bloques retirados y un evento por acción. Una segunda pasada verificó el DOM dinámico de Firestore en 390, 960 y 1280 px para las cuatro categorías.
+La prueba `scripts/qa-catalog-responsive.mjs` verificó las cuatro categorías en 320, 360, 375, 390, 414, 480, 768, 960, 1024, 1280, 1440 y 1920 px: 48 combinaciones, sin desbordes, con el CTA de ancho completo y un objetivo táctil de al menos 44 px. También verificó búsqueda, foco por Tab, enlace del nombre, precio, ausencia del texto largo y del enlace «Ver descripción completa», y un evento por acción. Una segunda pasada verificó el DOM dinámico de Firestore en 390, 960 y 1280 px para las cuatro categorías.
 
-`npm test` pasó 59/59; `npm run build` generó 72 páginas; `npm run test:build` verificó los 52 detalles y la presencia de `benefits` y `notFor` en ellos. `scripts/qa-approved-copy.mjs` confirmó las 52 fichas dinámicas en cuatro anchos, con solicitudes de lectura a Firestore y sin excepciones JavaScript.
+`npm test` pasó 59/59; `npm run build` generó 72 páginas; `npm run test:build` verificó los 52 detalles, sin la sección de descripción completa y con `benefits` y `notFor` conservados. `scripts/qa-approved-copy.mjs` confirmó las 52 fichas dinámicas en cuatro anchos, con solicitudes de lectura a Firestore y sin excepciones JavaScript.
 
 La revisión física en Safari, WebView y el teléfono de Lucía queda pendiente. La URL local depende de que el equipo siga encendido y conectado a la misma red Wi-Fi.

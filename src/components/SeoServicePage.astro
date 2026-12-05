@@ -23,7 +23,6 @@ const schema = { "@context": "https://schema.org", "@type": "BreadcrumbList", it
   <main class="wrap seo-page">
     <nav aria-label="Ruta de navegación" class="seo-breadcrumbs"><ol><li><a href={local("/")}>Inicio</a></li><li><a href={local(`/${category.href}`)}>{category.label}</a></li><li aria-current="page">{cleanName}</li></ol></nav>
     <header class="seo-page__intro"><span class="eyebrow">{category.label}</span><h1>{cleanName}</h1><p class="seo-lead">{service.descriptionShort}</p><WhatsAppCTA label="Consultar este trabajo por WhatsApp" className="serv-cta" ctaLocation="seo_service_page" serviceName={service.name} serviceSlug={service.slug} category={service.category} direct /></header>
-    <section aria-labelledby="que-es"><h2 id="que-es">Sobre este trabajo</h2><p class="seo-service-copy">{service.descriptionLong}</p></section>
     {service.idealFor.length > 0 && <section aria-labelledby="cuando"><h2 id="cuando">Ideal para</h2><ul>{service.idealFor.map((item) => <li>{item}</li>)}</ul></section>}
     {service.benefits.length > 0 && <section aria-labelledby="beneficios"><h2 id="beneficios">Características y finalidades simbólicas</h2><ul>{service.benefits.map((item) => <li>{item}</li>)}</ul></section>}
     {service.intent.length > 0 && <section aria-labelledby="intenciones"><h2 id="intenciones">Intenciones</h2><ul>{service.intent.map((item) => <li>{item}</li>)}</ul></section>}

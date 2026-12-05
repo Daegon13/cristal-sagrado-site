@@ -45,7 +45,7 @@ for (const width of [320, 390, 430, 1366]) {
       if (await evaluate("!!document.querySelector('.serv-card[data-render-source=firestore]')")) break;
       await pause(250);
     }
-    const state = await evaluate(`(() => ({ cards: [...document.querySelectorAll('.serv-card[data-id]')].map(card => ({ id: card.dataset.id, source: card.dataset.renderSource, name: card.querySelector('.serv-title')?.textContent, price: card.querySelector('.serv-price')?.textContent, short: card.querySelector('.serv-desc')?.textContent, intent: [...card.querySelectorAll('.serv-intent-chip')].map(x => x.textContent), idealFor: [...card.querySelectorAll('.serv-ideal-for li')].map(x => x.textContent), detail: card.querySelector('.serv-detail-link')?.pathname, removed: !!card.querySelector('.serv-benefits, .serv-not-for, .serv-long, .serv-toggle') })), overflow: document.documentElement.scrollWidth > innerWidth + 2, preview: !!document.querySelector('.copy-preview-control') }))()`);
+    const state = await evaluate(`(() => ({ cards: [...document.querySelectorAll('.serv-card[data-id]')].map(card => ({ id: card.dataset.id, source: card.dataset.renderSource, name: card.querySelector('.serv-title')?.textContent, price: card.querySelector('.serv-price')?.textContent, short: card.querySelector('.serv-desc')?.textContent, intent: [...card.querySelectorAll('.serv-intent-chip')].map(x => x.textContent), idealFor: [...card.querySelectorAll('.serv-ideal-for li')].map(x => x.textContent), titleHref: card.querySelector('.serv-title a')?.pathname, removed: !!card.querySelector('.serv-benefits, .serv-not-for, .serv-long, .serv-toggle, .serv-detail-link') })), overflow: document.documentElement.scrollWidth > innerWidth + 2, preview: !!document.querySelector('.copy-preview-control') }))()`);
     assert.equal(state.cards.length, expected, `${width} ${category}: cantidad`);
     assert.equal(state.overflow, false, `${width} ${category}: desbordamiento`);
     assert.equal(state.preview, false, `${width} ${category}: sin selector`);
@@ -58,7 +58,7 @@ for (const width of [320, 390, 430, 1366]) {
       assert.equal(card.price, `$${original.price}`);
       assert.equal(card.short, copy.descriptionShort);
       assert.equal(card.source, "firestore", `${width} ${category}: render dinámico`);
-      assert.equal(card.detail, `/magia-${category}/${original.slug}/`);
+      assert.equal(card.titleHref, `/magia-${category}/${original.slug}/`);
       assert.equal(card.removed, false);
       for (const field of ["intent", "idealFor"]) assert.deepEqual(card[field], copy[field]);
     }
@@ -69,9 +69,9 @@ for (const width of [320, 390, 430, 1366]) {
 for (const entry of selectedServices(snapshot)) {
   await call("Page.navigate", { url: `${origin}${entry.path}` });
   await pause(250);
-  const state = await evaluate(`(() => ({ lead: document.querySelector('.seo-lead')?.textContent, long: document.querySelector('.seo-service-copy')?.textContent, price: document.querySelector('section[aria-labelledby="datos"] dd')?.textContent, preview: !!document.querySelector('.copy-preview-control') }))()`);
+  const state = await evaluate(`(() => ({ lead: document.querySelector('.seo-lead')?.textContent, longSection: !!document.querySelector('.seo-service-copy, #que-es'), price: document.querySelector('section[aria-labelledby="datos"] dd')?.textContent, preview: !!document.querySelector('.copy-preview-control') }))()`);
   assert.equal(state.lead, proposed.get(entry.id).descriptionShort, entry.path);
-  assert.equal(state.long, proposed.get(entry.id).descriptionLong, entry.path);
+  assert.equal(state.longSection, false, entry.path);
   assert.equal(state.price, `$${source.get(entry.id).price}`, entry.path);
   assert.equal(state.preview, false, entry.path);
 }

@@ -20,10 +20,7 @@ const base = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL :
       {service.idealFor.length > 0 && <div class="serv-detail serv-ideal-for"><h4 class="serv-detail-title">Ideal para</h4><ul class="serv-detail-list">{service.idealFor.map((item) => <li class="serv-detail-item">{item}</li>)}</ul></div>}
       <div class="serv-card-footer">
         {service.price !== null && <div class="serv-meta"><span class="serv-price">${service.price}</span></div>}
-        <div class="serv-actions">
-          <WhatsAppCTA label="Consultar este trabajo" className="serv-cta" ctaLocation="service_card" serviceName={service.name} serviceSlug={service.slug} category={service.category} ariaLabel={`Consultar por WhatsApp sobre ${service.name}`} direct />
-          <a class="serv-detail-link" href={`${base}${servicePath(service).slice(1)}`} data-cta-location="service_landing" data-category={category} data-service-slug={service.slug}>Ver descripción completa</a>
-        </div>
+        <WhatsAppCTA label="Consultar este trabajo" className="serv-cta" ctaLocation="service_card" serviceName={service.name} serviceSlug={service.slug} category={service.category} ariaLabel={`Consultar por WhatsApp sobre ${service.name}`} direct />
       </div>
     </li>)}
     {services.length === 0 && <li class="service-state"><p>Por ahora no hay trabajos publicados en esta categoría. Podés contarme tu situación por WhatsApp.</p><a href={`${base}#formulario`} class="serv-cta" data-whatsapp-trigger data-category={category} data-cta-location="contact_section">Consultar por WhatsApp</a></li>}

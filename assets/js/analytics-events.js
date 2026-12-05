@@ -42,7 +42,7 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
-  const detailLink = target?.closest(".serv-card .serv-detail-link");
+  const detailLink = target?.closest(".serv-card .serv-title a");
   if (!detailLink) return;
   const card = detailLink.closest(".serv-card");
   trackEvent("service_detail", { service: card?.dataset.slug || card?.querySelector(".serv-title")?.textContent, category: categoryFromPath() });

@@ -53,7 +53,7 @@ for (const category of ["blanca", "roja", "negra", "verde"]) {
     assert.ok(html.includes(`href="/magia-${category}/${service.slug}/"`), `Detalle enlazado: ${service.id}`);
   }
   assert.ok(!html.includes('class="serv-benefits"') && !html.includes('class="serv-not-for"'));
-  assert.ok(!html.includes('class="serv-toggle"'));
+  assert.ok(!html.includes('class="serv-toggle"') && !html.includes('class="serv-detail-link"'));
   assert.ok(html.includes("data-whatsapp-trigger"));
   assert.ok(html.includes(`rel="canonical" href="https://cristal-sagrado.com/magia-${category}/"`));
   console.log(`magia-${category}: ${services.length} fichas HTML`);
@@ -114,7 +114,8 @@ for (const path of expected) {
 for (const entry of entries) {
   const html = await readFile(new URL(`../dist${entry.path}index.html`, import.meta.url), "utf8");
   assert.ok(html.includes(entry.service.descriptionShort.slice(0, 30).replaceAll("&", "&amp;")), `Copy corto aprobado: ${entry.path}`);
-  assert.ok(html.includes(entry.service.descriptionLong.slice(0, 40).replaceAll("&", "&amp;")), `Copy largo aprobado: ${entry.path}`);
+  assert.ok(!html.includes('class="seo-service-copy"') && !html.includes('id="que-es"'), `Sin descripción completa: ${entry.path}`);
+  assert.ok(!html.includes(entry.service.descriptionLong.replaceAll("&", "&amp;")), `Sin copy largo: ${entry.path}`);
   assert.ok(!html.includes("Duración indicada en el catálogo"), `Sin duración publicada: ${entry.path}`);
   assert.ok(html.includes(`data-cta-location="seo_service_page"`));
   assert.ok(html.includes(`data-service-slug="${entry.service.slug}"`));

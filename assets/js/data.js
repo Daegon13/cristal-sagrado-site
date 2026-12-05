@@ -134,9 +134,6 @@ function createServiceCard(service) {
   }
   if (meta.childElementCount) footer.appendChild(meta);
 
-  const actions = document.createElement("div");
-  actions.className = "serv-actions";
-
   const serviceCta = createWhatsappCta(
     "Consultar este trabajo",
     `Consultar por WhatsApp sobre ${service.name}`
@@ -151,16 +148,7 @@ function createServiceCard(service) {
     delete serviceCta.dataset.whatsappTrigger;
     serviceCta.dataset.whatsappDirect = "";
   }
-  actions.appendChild(serviceCta);
-
-  const link = createTextElement("a", "serv-detail-link", "Ver descripción completa");
-  const base = document.documentElement.dataset.basePath || "/";
-  link.href = `${base.replace(/\/$/, "")}/magia-${service.category}/${service.slug}/`;
-  link.dataset.ctaLocation = "service_landing";
-  link.dataset.category = service.category;
-  link.dataset.serviceSlug = service.slug;
-  actions.appendChild(link);
-  footer.appendChild(actions);
+  footer.appendChild(serviceCta);
   li.appendChild(footer);
 
   return li;
