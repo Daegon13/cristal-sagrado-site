@@ -15,7 +15,7 @@
   <script type="importmap">{"imports":{"firebase/app":"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js","firebase/auth":"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js","firebase/firestore":"https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"}}</script>
   <script type="module" src="./app.js" defer></script>
 </head>
-<body>
+<body class="auth-locked">
   <!--
     BLOQUE: Encabezado del panel
     - Muestra el nombre del sitio y un botón de salir (logout).
@@ -275,6 +275,7 @@
   -->
   <div id="authOverlay" class="auth">
     <form id="formLogin" method="post" class="card auth__card">
+      <p class="auth__brand">Cristal Sagrado</p>
       <h2>Iniciar sesión</h2>
       <label>
         <span>Email</span>
@@ -284,10 +285,11 @@
         <span>Contraseña</span>
         <input type="password" name="password" required />
       </label>
-      <div class="actions">
+      <div class="actions auth__actions">
         <button type="submit" class="btn">Entrar</button>
-        <span id="authMsg" class="muted"></span>
+        <button id="btnRetryAuth" type="button" class="btn btn--ghost" hidden>Reintentar verificación</button>
       </div>
+      <p id="authMsg" class="auth__message" role="status" aria-live="polite"></p>
     </form>
   </div>
 

@@ -18,6 +18,7 @@ import {
 } from "firebase/firestore";
 import { connectAuthEmulator } from "firebase/auth";
 import { firebaseConfig, ALLOWED_EMAILS } from "./config.js";
+import { normalizeAdminEmail, adminAccess, authErrorMessage } from "./auth-access.js";
 import {
   buildServiceWhatsappPreviewUrl,
   serviceFormDataToPayload,
@@ -59,6 +60,7 @@ const productionPage = location.hostname === "cristal-sagrado.com" && !location.
 const authOverlay   = document.getElementById("authOverlay");
 const formLogin     = document.getElementById("formLogin");
 const authMsg       = document.getElementById("authMsg");
+const btnRetryAuth  = document.getElementById("btnRetryAuth");
 const btnLogout     = document.getElementById("btnLogout");
 const userEmail     = document.getElementById("userEmail");
 
@@ -197,46 +199,103 @@ tabLinks.forEach(b => {
 // 6) AUTENTICACIÓN (login/logout + whitelist)
 // ===============================
 // [Bloque] Login por email/pass con whitelist de correos permitidos.
+let authCheckId = 0;
+let loginPending = false;
+let checkingSession = false;
+function updateLoginButton() {
+  const submit = formLogin?.querySelector('[type="submit"]');
+  if (submit) submit.disabled = loginPending || checkingSession;
+}
+function showLocked(message = "", canRetry = false) {
+  document.body.classList.add("auth-locked");
+  if (authOverlay) authOverlay.hidden = false;
+  if (authMsg) authMsg.textContent = message;
+  if (btnRetryAuth) btnRetryAuth.hidden = !canRetry;
+  if (userEmail) userEmail.textContent = "";
+}
+
+async function checkAdminSession(user) {
+  const checkId = ++authCheckId;
+  if (!user) {
+    checkingSession = false;
+    updateLoginButton();
+    showLocked(authMsg?.textContent || "");
+    return;
+  }
+  checkingSession = true;
+  updateLoginButton();
+  showLocked("Verificando permisos…");
+  try {
+    // A fresh token picks up claims assigned since the previous session.
+    const token = await getIdTokenResult(user, true);
+    if (checkId !== authCheckId || auth.currentUser?.uid !== user.uid) return;
+    const access = adminAccess(user, token.claims, ALLOWED_EMAILS, emulatorMode);
+    if (access !== "allowed") {
+      showLocked(access === "email-denied"
+        ? "Este correo no está autorizado para el panel."
+        : "Esta cuenta no tiene permiso de administración.");
+      await signOut(auth);
+      return;
+    }
+    if (authMsg) authMsg.textContent = "";
+    if (btnRetryAuth) btnRetryAuth.hidden = true;
+    if (userEmail) userEmail.textContent = user.email;
+    if (authOverlay) authOverlay.hidden = true;
+    document.body.classList.remove("auth-locked");
+    await loadSettings();
+    if (checkId !== authCheckId || auth.currentUser?.uid !== user.uid) return;
+    await loadServices();
+    if (checkId !== authCheckId || auth.currentUser?.uid !== user.uid) return;
+    await loadDashboard();
+    if (emulatorMode && new URLSearchParams(location.search).has("cat")) setActiveTab("tab-servicios");
+  } catch (error) {
+    if (checkId !== authCheckId) return;
+    console.error("No se pudo validar la sesión administrativa", error?.code || error?.name);
+    showLocked(error?.code === "auth/network-request-failed"
+      ? "No se pudo verificar el permiso por un problema de conexión."
+      : "No se pudo verificar el permiso de administración. Intenta de nuevo.", true);
+  } finally {
+    if (checkId === authCheckId) {
+      checkingSession = false;
+      updateLoginButton();
+    }
+  }
+}
+
 formLogin?.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (loginPending || checkingSession) return;
   const data = new FormData(formLogin);
-  const email = data.get("email");
+  const email = normalizeAdminEmail(data.get("email"));
   const password = data.get("password");
+  loginPending = true;
+  updateLoginButton();
+  showLocked("Iniciando sesión…");
   try {
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    if (!emulatorMode && !ALLOWED_EMAILS.includes(cred.user.email)) {
-      await signOut(auth);
-      authMsg.textContent = "Este usuario no está autorizado para el panel.";
-    }
+    await signInWithEmailAndPassword(auth, email, password);
   } catch (err) {
-    console.error(err);
-    authMsg.textContent = "Error de acceso. Verifica tus datos.";
+    showLocked(authErrorMessage(err));
+  } finally {
+    loginPending = false;
+    updateLoginButton();
   }
 });
 
-// [Bloque] Cierre de sesión.
-btnLogout?.addEventListener("click", () => signOut(auth));
-
-// [Bloque] Guardia de sesión y carga inicial.
-onAuthStateChanged(auth, async (user) => {
-  if (!user) {
-    if (authOverlay) authOverlay.style.display = "flex";
-    return;
+btnLogout?.addEventListener("click", async () => {
+  ++authCheckId;
+  checkingSession = true;
+  updateLoginButton();
+  showLocked();
+  try { await signOut(auth); }
+  catch {
+    checkingSession = false;
+    updateLoginButton();
+    showLocked("No se pudo cerrar sesión. Intenta de nuevo.");
   }
-  const token = await getIdTokenResult(user);
-  if (token.claims.admin !== true || (!emulatorMode && !ALLOWED_EMAILS.includes(user.email))) {
-    if (authMsg) authMsg.textContent = "Esta cuenta no tiene permiso de administración.";
-    await signOut(auth);
-    return;
-  }
-  if (authOverlay) authOverlay.style.display = "none";
-  if (userEmail)   userEmail.textContent = user.email;
-
-  await loadSettings();
-  await loadServices();
-  await loadDashboard();
-  if (emulatorMode && new URLSearchParams(location.search).has("cat")) setActiveTab("tab-servicios");
 });
+btnRetryAuth?.addEventListener("click", () => checkAdminSession(auth.currentUser));
+
+onAuthStateChanged(auth, checkAdminSession);
 
 document.getElementById("dashboardWork")?.addEventListener("click", () => setActiveTab("tab-servicios"));
 async function loadDashboard() {

@@ -51,8 +51,16 @@ input:focus, textarea:focus{ outline:1px solid var(--primary); }
 
 .switch{ display:flex; align-items:center; gap:8px; }
 /* Overlay de login */
-.auth{ position: fixed; inset:0; display:grid; place-items:center; background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
-.auth__card{ width: min(420px, 92vw); }
+.auth-locked .topbar__right,.auth-locked .container{ display:none; }
+.auth{ position: fixed; inset:0; z-index:10; display:grid; place-items:center; min-height:100dvh; padding:16px; background:var(--bg); overflow:auto; }
+.auth[hidden],#btnRetryAuth[hidden]{ display:none; }
+.auth__card{ width:min(100%,420px); max-width:420px; margin:auto; }
+.auth__brand{ margin:0 0 8px; color:#f0cf95; font-size:14px; font-weight:700; letter-spacing:.04em; }
+.auth__card h2{ margin:0 0 20px; }
+.auth__card label + label{ margin-top:14px; }
+.auth__card input{ width:100%; min-width:0; }
+.auth__actions{ flex-wrap:wrap; }
+.auth__message{ min-height:1.3em; margin:12px 0 0; color:#ffb6ae; font-size:14px; line-height:1.4; }
 
 /* Responsive */
 @media (max-width: 920px){
