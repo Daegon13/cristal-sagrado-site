@@ -6,15 +6,17 @@ import WhatsAppCTA from "./WhatsAppCTA.astro";
 interface Props { title: string; description: string; category: "blanca" | "roja" | "negra" | "verde"; }
 const { title, description, category } = Astro.props;
 const services = getServicesByCategory(snapshot, category);
+const cmsStatic = snapshot.version === 2;
 const base = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
 ---
-<main class="wrap category-page" data-pagecat={category}>
+<main class="wrap category-page" data-pagecat={category} data-cms-static={cmsStatic}>
   <h1>{title}</h1><p class="section-intro">{description}</p>
   <label class="search-label" for="buscador-servicios">Buscar un trabajo en esta categoría</label>
   <input id="buscador-servicios" type="search" placeholder="Buscar por nombre o descripción…" autocomplete="off" />
   <ul id="lista-servicios" class="serv-list" aria-label={title}>
     {services.map((service) => <li class="serv-card" data-id={service.id} data-slug={service.slug} data-category={service.category}>
       <div class="serv-card-header"><h3 class="serv-title"><a href={`${base}${servicePath(service).slice(1)}`}>{service.name}</a></h3>{service.featured && <span class="serv-featured-badge">Destacado</span>}</div>
+      {cmsStatic && service.images?.[0] && <img src={service.images[0]} alt={service.name} loading="lazy" decoding="async" />}
       {service.descriptionShort && <p class="serv-desc">{service.descriptionShort}</p>}
       {service.intent.length > 0 && <ul class="serv-intents" aria-label="Intenciones del servicio">{service.intent.map((intent) => <li class="serv-intent-chip">{intent}</li>)}</ul>}
       {service.idealFor.length > 0 && <div class="serv-detail serv-ideal-for"><h4 class="serv-detail-title">Ideal para</h4><ul class="serv-detail-list">{service.idealFor.map((item) => <li class="serv-detail-item">{item}</li>)}</ul></div>}
@@ -31,5 +33,5 @@ const base = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL :
   import { attachSearch } from "../../assets/js/service-interactions.js";
   const category = document.querySelector<HTMLElement>("[data-pagecat]")?.dataset.pagecat;
   attachSearch();
-  if (category) import("../../assets/js/data.js").then(({ renderServices }) => renderServices("#lista-servicios", category, { searchSelector: "#buscador-servicios" })).catch((error) => console.error("No se pudo actualizar el catálogo:", error));
+  if (category && document.querySelector("[data-cms-static]")?.getAttribute("data-cms-static") !== "true") import("../../assets/js/data.js").then(({ renderServices }) => renderServices("#lista-servicios", category, { searchSelector: "#buscador-servicios" })).catch((error) => console.error("No se pudo actualizar el catálogo:", error));
 </script>

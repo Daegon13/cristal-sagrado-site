@@ -1,0 +1,99 @@
+import { collection, doc, getDoc, getDocs, runTransaction } from "firebase/firestore";
+
+const categories = new Set(["roja", "blanca", "negra", "verde"]);
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export function validateDraft(data) {
+  if (!data || !data.name?.trim() || !categories.has(data.category) || !slugPattern.test(data.slug || "")) throw new Error("Nombre, categoría o slug inválidos");
+  if (!data.descriptionShort?.trim() || !data.descriptionLong?.trim()) throw new Error("Completá las dos descripciones antes de publicar");
+  if (data.price !== null && (!Number.isFinite(data.price) || data.price < 0)) throw new Error("Precio inválido");
+  if (!Number.isFinite(data.order)) throw new Error("Orden inválido");
+  return data;
+}
+
+export async function saveDraft(db, id, data, { expectedVersion } = {}) {
+  const serviceRef = doc(db, "services", id);
+  const draftRef = doc(db, "serviceDrafts", id);
+  return runTransaction(db, async (tx) => {
+    const published = await tx.get(serviceRef);
+    const draft = await tx.get(draftRef);
+    const version = published.exists() ? (published.data().version || 0) : 0;
+    if (expectedVersion !== undefined && version !== expectedVersion) throw new Error("El publicado cambió mientras editabas. Volvé a cargar el trabajo.");
+    if (draft.exists() && draft.data().baseVersion !== version) throw new Error("El publicado cambió desde el borrador. Revisá antes de guardar.");
+    const original = published.exists() ? published.data() : {};
+    if (published.exists() && (data.slug !== original.slug || data.category !== original.category)) throw new Error("La URL publicada es permanente. Creá otro trabajo para usar otra URL.");
+    tx.set(draftRef, { content: { ...original, ...data, id }, baseVersion: version, savedAt: new Date().toISOString() });
+    return { id, baseVersion: version };
+  });
+}
+
+export async function discardDraft(db, id) {
+  const draftRef = doc(db, "serviceDrafts", id);
+  return runTransaction(db, async (tx) => {
+    const draft = await tx.get(draftRef);
+    if (draft.exists()) tx.delete(draftRef);
+  });
+}
+
+export async function publishDraft(db, id, actor) {
+  const serviceRef = doc(db, "services", id);
+  const draftRef = doc(db, "serviceDrafts", id);
+  return runTransaction(db, async (tx) => {
+    const draft = await tx.get(draftRef);
+    const previous = await tx.get(serviceRef);
+    if (!draft.exists()) throw new Error("No hay borrador para publicar");
+    const content = validateDraft(draft.data().content);
+    const currentVersion = previous.exists() ? (previous.data().version || 0) : 0;
+    if (currentVersion !== draft.data().baseVersion) throw new Error("Otro cambio se publicó mientras editabas. Revisá el borrador.");
+    const pathRef = doc(db, "servicePaths", `${content.category}_${content.slug}`);
+    const path = await tx.get(pathRef);
+    if (path.exists() && path.data().id !== id) throw new Error("La URL ya pertenece a otro trabajo");
+    if (previous.exists() && (previous.data().slug !== content.slug || previous.data().category !== content.category)) throw new Error("No se puede cambiar una URL publicada");
+    const nextVersion = currentVersion + 1;
+    const now = new Date().toISOString();
+    const published = { ...content, id, active: true, status: "published", version: nextVersion, currency: content.currency || "UYU", createdAt: previous.exists() ? previous.data().createdAt || now : now, updatedAt: now };
+    tx.set(pathRef, { id });
+    tx.set(serviceRef, published);
+    tx.set(doc(db, "serviceHistory", id, "versions", String(nextVersion)), { content: published, actor, action: "publish", at: now });
+    tx.delete(draftRef);
+    return nextVersion;
+  });
+}
+
+export async function changePublication(db, id, status, actor) {
+  if (!["unpublished", "archived"].includes(status)) throw new Error("Estado inválido");
+  const serviceRef = doc(db, "services", id);
+  return runTransaction(db, async (tx) => {
+    const previous = await tx.get(serviceRef);
+    if (!previous.exists()) throw new Error("Trabajo inexistente");
+    const version = (previous.data().version || 0) + 1;
+    const now = new Date().toISOString();
+    const content = { ...previous.data(), status, active: false, version, updatedAt: now };
+    tx.set(serviceRef, content);
+    tx.set(doc(db, "serviceHistory", id, "versions", String(version)), { content, actor, action: status, at: now });
+    return version;
+  });
+}
+
+export async function restoreVersion(db, id, version, actor) {
+  const versionRef = doc(db, "serviceHistory", id, "versions", String(version));
+  const serviceRef = doc(db, "services", id);
+  const draftRef = doc(db, "serviceDrafts", id);
+  return runTransaction(db, async (tx) => {
+    const old = await tx.get(versionRef);
+    const current = await tx.get(serviceRef);
+    if (!old.exists() || !current.exists()) throw new Error("Versión inexistente");
+    if (old.data().content.slug !== current.data().slug || old.data().content.category !== current.data().category) throw new Error("La restauración cambiaría la URL");
+    tx.set(draftRef, { content: old.data().content, baseVersion: current.data().version || 0, savedAt: new Date().toISOString(), restoredBy: actor });
+  });
+}
+
+export async function listHistory(db, id) {
+  const snap = await getDocs(collection(db, "serviceHistory", id, "versions"));
+  return snap.docs.map((item) => ({ version: Number(item.id), ...item.data() })).sort((a, b) => b.version - a.version);
+}
+
+export async function loadDraft(db, id) {
+  const snap = await getDoc(doc(db, "serviceDrafts", id));
+  return snap.exists() ? snap.data() : null;
+}

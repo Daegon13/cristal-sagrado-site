@@ -12,6 +12,7 @@
 
   <!-- Firebase se importa una sola vez desde app.js para evitar cargas duplicadas. -->
   <!-- Lógica del panel -->
+  <script type="importmap">{"imports":{"firebase/app":"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js","firebase/auth":"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js","firebase/firestore":"https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"}}</script>
   <script type="module" src="./app.js" defer></script>
 </head>
 <body>
@@ -109,15 +110,19 @@
         </div>
 
         <!-- LISTA: Servicios existentes (ordenables) -->
+        <div class="actions">
+          <label>Buscar <input id="serviceSearch" type="search" placeholder="Nombre o slug" /></label>
+          <label>Estado <select id="serviceStatusFilter"><option value="all">Todos</option><option value="published">Publicados</option><option value="draft">Con borrador</option><option value="unpublished">Despublicados</option><option value="archived">Archivados</option></select></label>
+        </div>
+        <p class="muted">Guardar crea un borrador privado. Publicar actualiza el catálogo en el próximo build automático.</p>
         <ul id="servicesList" class="list"></ul>
 
         <section class="card legacy-diagnostics" aria-labelledby="legacyDiagnosticsTitle">
           <h3 id="legacyDiagnosticsTitle">Diagnóstico legacy</h3>
-          <p class="muted">Esta herramienta no se ejecuta sola. Primero analiza, luego muestra una vista previa y solo escribe si confirmás.</p>
+          <p class="muted">Análisis de solo lectura. Los defaults se preparan con el script de migración y se revisan antes de aplicar.</p>
           <p class="muted">Los servicios sin active no aparecen en la web pública porque las páginas filtran active == true.</p>
           <div class="actions">
             <button id="btnAnalyzeLegacy" type="button" class="btn btn--ghost">Analizar servicios legacy</button>
-            <button id="btnApplyLegacy" type="button" class="btn" disabled>Aplicar defaults legacy</button>
           </div>
           <p id="legacyDiagnosticStatus" class="muted" aria-live="polite"></p>
           <p id="legacyDiagnosticSummary" class="legacy-summary"></p>
@@ -147,14 +152,14 @@
                   <input type="text" name="slug" placeholder="limpieza-energetica" />
                 </label>
                 <label class="full">
-                  <span>Descripción legacy</span>
-                  <textarea name="description" rows="4" placeholder="Breve descripción del servicio"></textarea>
+                  <span>Texto anterior (archivo)</span>
+                  <textarea name="description" rows="3" placeholder="Texto anterior, conservado para consulta"></textarea>
                 </label>
               </div>
             </fieldset>
 
             <fieldset class="form-block">
-              <legend>Copy de conversión</legend>
+              <legend>Textos que se ven en la web</legend>
               <label>
                 <span>Descripción corta</span>
                 <textarea name="descriptionShort" rows="3" placeholder="Resumen breve para cards y listados"></textarea>
@@ -166,7 +171,7 @@
             </fieldset>
 
             <fieldset class="form-block">
-              <legend>Intenciones/listas</legend>
+              <legend>Orientación y alcance</legend>
               <p class="muted form-help">Escribí un ítem por línea. Las líneas vacías se ignoran.</p>
               <div class="grid">
                 <label>
@@ -182,14 +187,28 @@
                   <textarea name="idealFor" rows="4" placeholder="Personas con dudas afectivas"></textarea>
                 </label>
                 <label>
-                  <span>No recomendado para</span>
+                  <span>Alcance y límites</span>
                   <textarea name="notFor" rows="4" placeholder="Emergencias médicas o legales"></textarea>
                 </label>
               </div>
             </fieldset>
 
             <fieldset class="form-block">
-              <legend>Visibilidad/orden</legend>
+              <legend>Imágenes y etiquetas</legend>
+              <p class="muted">Una URL HTTPS o etiqueta por línea. La imagen principal es la primera.</p>
+              <label>Imágenes <textarea name="images" rows="3" placeholder="https://.../imagen.webp"></textarea></label>
+              <label>Etiquetas <textarea name="tags" rows="3"></textarea></label>
+            </fieldset>
+
+            <fieldset class="form-block">
+              <legend>SEO</legend>
+              <label>Título <input type="text" name="seoTitle" maxlength="120" /></label>
+              <label>Metadescripción <textarea name="seoDescription" rows="3" maxlength="300"></textarea></label>
+            </fieldset>
+
+            <fieldset class="form-block">
+              <legend>Precio y orden</legend>
+              <input type="hidden" name="currency" value="UYU" />
               <div class="grid">
                 <label>
                   <span>Precio (UYU)</span>
@@ -205,10 +224,6 @@
                 </label>
               </div>
               <div class="switch-row">
-                <label class="switch">
-                  <input type="checkbox" name="active" checked />
-                  <span>Servicio activo</span>
-                </label>
                 <label class="switch">
                   <input type="checkbox" name="featured" />
                   <span>Servicio destacado</span>
@@ -231,9 +246,16 @@
 
             <div id="serviceDiagnostics" class="diagnostics" hidden></div>
 
+            <section class="form-block" aria-label="Vista previa del trabajo">
+              <label>Vista previa <select id="servicePreviewMode"><option value="mobile">Móvil</option><option value="desktop">Escritorio</option></select></label>
+              <div id="servicePreview" class="service-preview preview-mobile"></div>
+            </section>
+
             <div class="actions">
               <button value="cancel" class="btn btn--ghost">Cancelar</button>
-              <button type="submit" class="btn">Guardar</button>
+              <button type="submit" class="btn">Guardar borrador</button>
+              <button type="button" id="btnPublishService" class="btn btn--ghost">Publicar borrador</button>
+              <button type="button" id="btnDiscardDraft" class="btn btn--ghost">Descartar borrador</button>
             </div>
           </form>
         </dialog>

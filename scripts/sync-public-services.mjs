@@ -6,6 +6,7 @@ import { sanitizePublicServices, validatePublicSnapshot } from "../src/lib/publi
 
 const snapshotPath = resolve(dirname(fileURLToPath(import.meta.url)), "../src/data/generated/services.public.json");
 const remoteFields = ["name", "title", "category", "description", "descriptionShort", "descriptionLong", "price", "order", "active", "slug", "intent", "benefits", "idealFor", "notFor", "featured", "ctaText", "updatedAt"];
+const cmsRemoteFields = [...remoteFields, "currency", "duration", "tags", "images", "status", "seo", "createdAt", "version"];
 
 export function decodeFirestoreValue(value) {
   if ("stringValue" in value) return value.stringValue;
@@ -14,17 +15,23 @@ export function decodeFirestoreValue(value) {
   if ("booleanValue" in value) return value.booleanValue;
   if ("timestampValue" in value) return value.timestampValue;
   if ("arrayValue" in value) return (value.arrayValue.values || []).map(decodeFirestoreValue);
+  if ("mapValue" in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([key, entry]) => [key, decodeFirestoreValue(entry)]));
   if ("nullValue" in value) return null;
   return undefined;
 }
 
 export async function fetchPublicServices(fetchImpl = fetch) {
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}/databases/(default)/documents:runQuery?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
+  if (emulatorHost && !/^(localhost|127\.0\.0\.1|\[::1\]):\d+$/.test(emulatorHost)) throw new Error("Emulador fuera de loopback");
+  const project = emulatorHost ? (process.env.GCLOUD_PROJECT || "demo-cristal-catalog") : firebaseConfig.projectId;
+  const url = emulatorHost
+    ? `http://${emulatorHost}/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents:runQuery`
+    : `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents:runQuery?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
   const documents = [];
   let startAt;
   do {
     const structuredQuery = {
-      select: { fields: remoteFields.map((fieldPath) => ({ fieldPath })) },
+      select: { fields: (process.env.CATALOG_CMS_ENABLED === "1" ? cmsRemoteFields : remoteFields).map((fieldPath) => ({ fieldPath })) },
       from: [{ collectionId: "services" }],
       where: { fieldFilter: { field: { fieldPath: "active" }, op: "EQUAL", value: { booleanValue: true } } },
       orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
@@ -39,17 +46,21 @@ export async function fetchPublicServices(fetchImpl = fetch) {
     documents.push(...batch);
     startAt = batch.length === 100 ? rows.filter((row) => row.document).at(-1).document.name : undefined;
   } while (startAt);
-  return sanitizePublicServices(documents);
+  return sanitizePublicServices(documents, { cms: process.env.CATALOG_CMS_ENABLED === "1" });
 }
 
 export async function syncPublicServices({ fetchImpl = fetch, path = snapshotPath, warn = console.warn } = {}) {
   try {
     const services = await fetchPublicServices(fetchImpl);
-    const snapshot = validatePublicSnapshot({ version: 1, services });
+    const snapshot = validatePublicSnapshot({ version: process.env.CATALOG_CMS_ENABLED === "1" ? 2 : 1, services });
+    if (snapshot.version === 2 && sourceHasMigrationGaps(snapshot)) throw new Error("Catálogo CMS incompleto: faltan campos de migración publicados");
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
     return { snapshot, source: "firestore" };
   } catch (error) {
+    // En CMS no se publica un build nuevo desde una snapshot de origen incierto.
+    // GitHub Pages conserva el despliegue anterior si el build falla.
+    if (process.env.CATALOG_CMS_ENABLED === "1") throw error;
     try {
       const snapshot = validatePublicSnapshot(JSON.parse(await readFile(path, "utf8")));
       warn(`ADVERTENCIA: Firestore no disponible (${error.message}). Se conserva la snapshot pública existente.`);
@@ -58,6 +69,10 @@ export async function syncPublicServices({ fetchImpl = fetch, path = snapshotPat
       throw new Error(`No se pudo consultar Firestore (${error.message}) y no existe snapshot pública válida (${snapshotError.message}).`);
     }
   }
+}
+
+function sourceHasMigrationGaps(snapshot) {
+  return snapshot.services.some((service) => !service.slug || !service.descriptionShort || !service.descriptionLong || !service.createdAt);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

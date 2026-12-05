@@ -36,7 +36,7 @@ if (homeHtml.includes("data-before-send=\"cristalUmamiBeforeSend\"")) {
 for (const category of ["blanca", "roja", "negra", "verde"]) {
   const html = await readFile(new URL(`../dist/magia-${category}/index.html`, import.meta.url), "utf8");
   const services = getServicesByCategory(snapshot, category);
-  assert.ok(services.length, `Sin servicios activos: ${category}`);
+  if (snapshot.version === 1) assert.ok(services.length, `Sin servicios activos: ${category}`);
   assert.equal((html.match(/class="serv-card"/g) || []).length, services.length, `Cantidad de fichas: ${category}`);
   assert.ok(!html.includes("serv-duration"), `Sin duración publicada: ${category}`);
   assert.ok(!html.includes("Los trabajos se están cargando."));
@@ -132,10 +132,14 @@ for (const entry of entries) {
 for (const guide of seoGuides) {
   const html = await readFile(new URL(`../dist/guias/${guide.slug}/index.html`, import.meta.url), "utf8");
   assert.ok(html.includes(`data-cta-location="seo_guide"`));
-  for (const slug of guide.services) assert.ok(html.includes(`/${slug}/`), `Guía ${guide.slug} enlaza ${slug}`);
+  for (const slug of guide.services) {
+    const published = entries.some((entry) => entry.service.slug === slug);
+    if (published) assert.ok(html.includes(`/${slug}/`), `Guía ${guide.slug} enlaza ${slug}`);
+    else assert.ok(!html.includes(`/${slug}/`), `Guía ${guide.slug} retira ${slug}`);
+  }
 }
 assert.equal(entries.length, snapshot.services.length);
-assert.ok(curatedEntries.length >= 8 && curatedEntries.length <= 12);
+if (snapshot.version === 1) assert.ok(curatedEntries.length >= 8 && curatedEntries.length <= 12);
 assert.ok(seoGuides.length >= 5 && seoGuides.length <= 6);
 for (const [oldPath, target] of Object.entries({
   "faq.html": "/faq/", "como-trabajamos.html": "/como-trabajamos/", "magia-blanca.html": "/magia-blanca/",

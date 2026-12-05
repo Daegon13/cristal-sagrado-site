@@ -9,11 +9,14 @@ export function selectedServices(snapshot) {
     if (ids.has(editorial.id)) throw new Error(`ID SEO duplicado: ${editorial.id}`);
     ids.add(editorial.id);
     const service = services.find((item) => item.id === editorial.id);
-    if (!service || !service.active) throw new Error(`Servicio SEO ausente o inactivo: ${editorial.id}`);
+    if (!service || !service.active) {
+      if (snapshot.version === 1) throw new Error(`Servicio SEO ausente o inactivo: ${editorial.id}`);
+      return null;
+    }
     if (!service.slug || !service.category) throw new Error(`Ruta SEO inválida: ${editorial.id}`);
     if (!seoServiceDetails[editorial.id]) throw new Error(`Descripción SEO ausente: ${editorial.id}`);
     return { ...editorial, detail: seoServiceDetails[editorial.id], service, path: servicePath(service) };
-  });
+  }).filter(Boolean);
 }
 export function selectedServicePaths(snapshot) { return selectedServices(snapshot).map(({ path }) => path); }
 export function allServicePages(snapshot) {
@@ -23,12 +26,14 @@ export function allServicePages(snapshot) {
     const path = servicePath(service);
     if (paths.has(path)) throw new Error(`Ruta de servicio duplicada: ${path}`);
     paths.add(path);
-    return editorial.get(service.id) || {
+    const curated = editorial.get(service.id);
+    if (curated) return snapshot.version === 2 ? { ...curated, title: service.seo.title, description: service.seo.description } : curated;
+    return {
       id: service.id,
       service,
       path,
-      title: `${service.name} | Cristal Sagrado`,
-      description: service.descriptionShort
+      title: snapshot.version === 2 ? service.seo.title : `${service.name} | Cristal Sagrado`,
+      description: snapshot.version === 2 ? service.seo.description : service.descriptionShort
     };
   });
 }

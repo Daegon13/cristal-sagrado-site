@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
 
 permissions:
   contents: write
@@ -14,6 +16,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'schedule' || vars.CATALOG_CMS_ENABLED == '1'
     runs-on: ubuntu-latest
     environment: github-pages
     steps:
@@ -35,6 +38,7 @@ jobs:
       - name: Build static Astro site
         run: npm run build
         env:
+          CATALOG_CMS_ENABLED: ${{ vars.CATALOG_CMS_ENABLED }}
           PUBLIC_UMAMI_WEBSITE_ID: ${{ vars.PUBLIC_UMAMI_WEBSITE_ID }}
           PUBLIC_UMAMI_SCRIPT_URL: ${{ vars.PUBLIC_UMAMI_SCRIPT_URL }}
 
