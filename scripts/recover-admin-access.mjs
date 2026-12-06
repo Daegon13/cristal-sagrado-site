@@ -3,6 +3,7 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, relative, isAbsolute } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { initializeApp, applicationDefault } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 
@@ -16,7 +17,7 @@ const options = Object.fromEntries(process.argv.slice(2).map((arg) => {
   const [key, ...value] = arg.slice(2).split("=");
   return [key, value.length ? value.join("=") : true];
 }));
-const known = new Set(["project", "apply", "rollback", "confirm-production-write", "expected-diego-uid", "expected-lucia-uid", "expected-rules-sha256"]);
+const known = new Set(["project", "apply", "rollback", "confirm-production-write", "expected-diego-uid", "expected-lucia-uid", "expected-rules-sha256", "firebase-cli-oauth", "ack-lucia-unverified"]);
 for (const key of Object.keys(options)) if (!known.has(key)) throw new Error(`Argumento desconocido: ${key}`);
 if (options.apply && options.rollback) throw new Error("Elige aplicar o revertir, no ambos.");
 if (options.project !== PROJECT) throw new Error(`Indica --project=${PROJECT} para confirmar el destino.`);
@@ -29,12 +30,16 @@ for (const variable of ["GOOGLE_CLOUD_PROJECT", "GCLOUD_PROJECT", "FIREBASE_CONF
     if (config.projectId && config.projectId !== PROJECT) throw new Error("FIREBASE_CONFIG apunta a otro proyecto.");
   }
 }
-if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+if (options["firebase-cli-oauth"] && options["firebase-cli-oauth"] !== true) throw new Error("--firebase-cli-oauth no acepta un valor.");
+if (options["ack-lucia-unverified"] && options["ack-lucia-unverified"] !== true) throw new Error("--ack-lucia-unverified no acepta un valor.");
+if (!options["firebase-cli-oauth"] && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
   throw new Error("Falta GOOGLE_APPLICATION_CREDENTIALS. Configura ADC autorizado fuera del chat; no uses credenciales de terceros.");
 }
-const credentialFile = resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS);
-const credentialMeta = JSON.parse(await readFile(credentialFile, "utf8"));
-if (credentialMeta.project_id && credentialMeta.project_id !== PROJECT) throw new Error("La credencial ADC declara otro proyecto.");
+if (!options["firebase-cli-oauth"]) {
+  const credentialFile = resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS);
+  const credentialMeta = JSON.parse(await readFile(credentialFile, "utf8"));
+  if (credentialMeta.project_id && credentialMeta.project_id !== PROJECT) throw new Error("La credencial ADC declara otro proyecto.");
+}
 if (options.apply || options.rollback) {
   if (options["confirm-production-write"] !== PROJECT) throw new Error(`Las escrituras exigen --confirm-production-write=${PROJECT}.`);
   for (const account of ACCOUNTS) if (typeof options[account.uidArg] !== "string") throw new Error(`Falta --${account.uidArg}=UID_VERIFICADO.`);
@@ -43,7 +48,24 @@ if (options.apply && !/^[a-f0-9]{64}$/.test(options["expected-rules-sha256"] || 
   throw new Error("Aplicar exige --expected-rules-sha256=HASH_AUDITADO.");
 }
 
-const credential = applicationDefault();
+let credential;
+if (options["firebase-cli-oauth"]) {
+  if (!process.env.FIREBASE_TOOLS_AUTH_MODULE) throw new Error("Falta FIREBASE_TOOLS_AUTH_MODULE (ruta local al auth.js de Firebase CLI). ");
+  const cliAuth = createRequire(import.meta.url)(resolve(process.env.FIREBASE_TOOLS_AUTH_MODULE));
+  const cliAccount = cliAuth.getGlobalDefaultAccount();
+  if (cliAccount?.user?.email !== ACCOUNTS[0].email || !cliAccount.tokens?.refresh_token) {
+    throw new Error("La sesión de Firebase CLI no corresponde al administrador esperado.");
+  }
+  credential = {
+    async getAccessToken() {
+      const token = await cliAuth.getAccessToken(cliAccount.tokens.refresh_token, []);
+      if (!token?.access_token) throw new Error("Firebase CLI no devolvió un token válido.");
+      return { access_token: token.access_token, expires_in: Math.max(60, Math.floor(((token.expires_at || Date.now() + 3600000) - Date.now()) / 1000)) };
+    }
+  };
+} else {
+  credential = applicationDefault();
+}
 const app = initializeApp({ credential, projectId: PROJECT });
 const auth = getAuth(app);
 async function auditLiveRules() {
@@ -74,6 +96,7 @@ const summary = (user) => ({
   email: user.email,
   uid: user.uid,
   disabled: user.disabled,
+  emailVerified: user.emailVerified,
   adminPresent: Object.hasOwn(user.customClaims || {}, "admin"),
   adminType: typeof user.customClaims?.admin,
   adminTrue: user.customClaims?.admin === true,
@@ -95,6 +118,9 @@ try {
   }
   if (users.some((user) => user.disabled)) throw new Error("Hay una cuenta deshabilitada; no se cambian claims.");
   if (options.apply && rulesSha !== options["expected-rules-sha256"]) throw new Error("Las reglas desplegadas cambiaron desde la auditoría.");
+  if (options.apply && !users[1].emailVerified && !options["ack-lucia-unverified"]) {
+    throw new Error("Lucía no tiene email verificado; requiere confirmación explícita adicional.");
+  }
 
   if (options.rollback) {
     const backupRoot = resolve(".local", "auth-recovery");
