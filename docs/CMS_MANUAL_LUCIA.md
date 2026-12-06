@@ -1,15 +1,31 @@
-# Manual breve para Lucía — panel de prueba
+# Guía para Lucía — administrar trabajos
 
-El panel nuevo está disponible **solo en desarrollo**. La URL local de esta prueba es `http://127.0.0.1:4322/admin/?emulator=2` mientras el emulador y el servidor estén abiertos. La cuenta de prueba se guarda de forma privada en `.local/catalog-migration/dev-admin.json`.
+**Estado actual:** el nuevo editor se está probando. En la web real, las modificaciones permanecen deshabilitadas hasta completar y autorizar la actualización del catálogo. Si un botón aparece deshabilitado, el panel explica por qué.
 
-1. Entrá a **Inicio** para ver cantidades reales, cambios recientes y el estado de este build local. «En este build local» no significa que ya esté publicado en el sitio real.
-2. Entrá a **Trabajos** o elegí una categoría. Buscá por nombre sin preocuparte por tildes o mayúsculas. Podés filtrar por estado. **Más acciones** reúne historial, duplicar, despublicar y archivar.
-3. Pulsá **Editar**. En **General** cambiás nombre, precio, duración y destacado. En **Contenido** editás el resumen, la descripción completa, intenciones, destinatarios y límites. En **Imágenes** agregás una URL HTTPS por línea; la primera es la portada. En **Avanzado** están la URL permanente, SEO y mensaje directo de WhatsApp.
-4. Revisá la vista previa de tarjeta o ficha en móvil/escritorio y el mensaje que abrirá WhatsApp. Es una representación local aproximada; antes de aprobar el corte revisaremos la ficha real en el build.
-5. Pulsá **Guardar borrador**. La web sigue igual. Después elegí **Publicar**; el panel indicará que el cambio espera un build. Solo el manifiesto del sitio real puede confirmar que ya aparece en la web.
-6. Para cambiar el orden, arrastrá un trabajo sobre otro o usá los botones **Subir** y **Bajar** de «Más acciones». El orden se guarda como una operación separada y conserva los borradores de contenido.
-7. **Despublicar** retira el trabajo del siguiente build; **Archivar** lo conserva sin mostrarlo. **Historial** permite recuperar una versión anterior como borrador y publicarla después. **Duplicar** crea un borrador nuevo para revisar.
+Vista de prueba en la misma red Wi-Fi: `http://192.168.1.6:4323/admin/?emulator=2`. Desde esta computadora también podés abrir `http://127.0.0.1:4323/admin/?emulator=2`. Funciona mientras estén abiertos el servidor y el entorno de prueba; la dirección de la red puede cambiar. La cuenta de prueba está guardada de forma privada en este equipo. El enlace respondió desde la computadora; falta confirmar el acceso desde un teléfono.
 
-Si cerrás el editor con cambios sin guardar, aparece una advertencia. Si otro editor publicó mientras trabajabas, recargá y revisá el borrador antes de continuar. La **Configuración** general muestra «no disponible» porque aún no cambia el HTML público; no intentes usar esos controles.
+## Revisar tus trabajos
 
-La migración y las escrituras de producción están bloqueadas hasta una autorización posterior. No compartas la cuenta de prueba ni publiques sus datos.
+1. Entrá a **Inicio** para ver cuántos trabajos hay, los borradores disponibles y los cambios recientes. **Abrir mi web** te lleva al sitio público.
+2. Elegí una de las cuatro categorías o entrá a **Trabajos**. Buscá por nombre y filtrá por publicados, con borrador, despublicados o archivados.
+3. Cada tarjeta muestra nombre, categoría, precio, descripción, estado e imagen si existe. **Ver en la web** abre la ficha que ya está visible. **Más acciones** contiene ordenar, historial, duplicar, despublicar y archivar cuando están disponibles.
+
+## Editar y publicar
+
+1. Tocá **Editar**. El trabajo se abre en una página amplia; podés guardar su dirección en el navegador. En computadora ves los campos a la izquierda y la vista previa a la derecha. En el celular alternás **Editar** y **Vista previa**.
+2. Cambiá nombre, precio, duración, descripción del catálogo, etiquetas, ideal para o imagen principal. La descripción de la ficha completa y las opciones menos frecuentes están más abajo o dentro de secciones desplegables. Las direcciones de trabajos ya publicados no se cambian.
+3. Para imágenes, pegá una dirección **HTTPS por línea**. La primera será la portada; cambiá el orden de las líneas para ordenar las demás. Todavía no se pueden subir archivos desde el dispositivo.
+4. Elegí **Tarjeta** o **Ficha** en la vista previa. El cambio aparece ahí al instante, sin guardar. **Comparar con la versión visible ahora** muestra el contenido público actual. La vista previa no abre WhatsApp ni registra consultas.
+5. Pulsá **Guardar borrador**. Verás “Tus cambios están guardados”; tus clientes todavía ven el contenido anterior.
+6. Cuando el borrador esté listo, pulsá **Publicar cambios** y confirmá. El panel mostrará “Esperando que se actualice la web”. La actualización automática puede tardar; el estado cambiará cuando la nueva versión esté visible para tus clientes. No tenés que hacer un despliegue manual.
+
+Si cerrás con cambios sin guardar, el panel te avisará. Si otra persona publicó el mismo trabajo mientras editabas, recargá y revisá antes de continuar.
+
+## Otras acciones
+
+- **Despublicar** o **Archivar** deja de mostrar el trabajo tras la próxima actualización de la web. **Volver a publicar** lo recupera.
+- **Historial** crea un borrador a partir de una versión anterior para que la revises antes de publicarla.
+- **Duplicar** crea un borrador nuevo. Revisá nombre y dirección antes de publicarlo.
+- **Subir**, **Bajar** o arrastrar cambia el orden dentro de la categoría.
+
+En esta fase de prueba, los cambios son locales. No uses los datos de la cuenta de prueba en la web real.
