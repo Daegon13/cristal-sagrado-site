@@ -7,6 +7,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { catalogDocuments, reconciliationPlan } from "../src/lib/catalog-migration.js";
 import { ALLOWED_EMAILS, firebaseConfig } from "../admin/config.js";
+import { equal, matchesMigratedCatalog } from "./catalog-cutover-state.mjs";
 
 const PROJECT = "casa-minndara";
 const ROOT = resolve(".local", "admin-3-cutover");
@@ -36,7 +37,6 @@ const hash = (value) => createHash("sha256").update(typeof value === "string" ? 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const stamp = (snapshot) => snapshot.exists ? `${snapshot.updateTime.seconds}.${snapshot.updateTime.nanoseconds}` : null;
 const capture = (snapshot) => ({ id: snapshot.id, exists: snapshot.exists, updateTime: stamp(snapshot), data: snapshot.exists ? plain(snapshot.data()) : null });
-const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const ref = (collection, id) => db.collection(collection).doc(id);
 
 async function rulesAudit() {
@@ -104,7 +104,10 @@ try {
       ...report.services.filter((item) => item.conflicts.length).map((item) => `${item.id}: ${item.conflicts.join(", ")}`),
       ...before.paths.filter((item) => expectedPaths.has(item.id) && !source.some(({ id, data }) => `${data.category}_${data.slug}` === item.id && item.data.id === id)).map((item) => `URL ocupada: ${item.id}`),
       ...before.history.filter((item) => item.id === "1" && source.some((service) => service.id === item.parentId)).map((item) => `Historial inicial existente: ${item.parentId}`),
-      ...before.drafts.filter((item) => source.some((service) => service.id === item.id)).map((item) => `Borrador existente: ${item.id}`)
+      ...before.drafts.filter((item) => source.some((service) => service.id === item.id)).map((item) => `Borrador existente: ${item.id}`),
+      ...(before.paths.length !== 0 ? ["Hay rutas anteriores; revisar antes del corte inicial"] : []),
+      ...(before.history.length !== 0 ? ["Hay historial anterior; revisar antes del corte inicial"] : []),
+      ...(before.drafts.length !== 0 ? ["Hay borradores anteriores; revisar antes del corte inicial"] : [])
     ];
     const plan = { schema: 1, project: PROJECT, createdAt: new Date().toISOString(), approved: { sourceCommit: approved.sourceCommit, sourceSnapshotSha256: approved.sourceSnapshotSha256, ids: source.map(({ id }) => id) }, before, source, report, conflicts, rules, accounts };
     plan.digest = hash({ approved: plan.approved, before, source, report, conflicts });
@@ -113,13 +116,12 @@ try {
     process.exitCode = conflicts.length ? 2 : 0;
   } else {
     if (rules.sha256 !== options["expected-rules-sha256"] || !rules.sameAsLocal || accounts.some((item) => !item.enabled || !item.admin)) throw new Error("Reglas o permisos reales incompatibles; sin escrituras");
-    if (selected.conflicts?.length || selected.source?.length !== 52 || selected.before?.services?.length !== 52) throw new Error("Plan incompleto o con conflictos");
+    if (selected.conflicts?.length || selected.source?.length !== 52 || selected.before?.services?.length !== 52 || selected.before.paths.length || selected.before.history.length || selected.before.drafts.length) throw new Error("Plan incompleto o con conflictos");
     const approved = JSON.parse(await readFile(resolve("docs/ADMIN_3_APPROVED_CATALOG.json"), "utf8"));
     const recomputed = catalogDocuments({ version: 1, services: approved.services }, undefined, selected.before.services.map(({ id, data }) => ({ id, data })));
     if (!equal(recomputed, selected.source) || selected.approved.sourceSnapshotSha256 !== approved.sourceSnapshotSha256) throw new Error("El plan difiere del catálogo aprobado congelado");
     const current = await captureCollections();
-    const alreadyApplied = selected.source.every(({ id, data }) => equal(current.services.find((item) => item.id === id)?.data, data))
-      && selected.source.every(({ id, data }) => current.paths.some((item) => item.id === `${data.category}_${data.slug}` && item.data?.id === id) && current.history.some((item) => item.parentId === id && item.id === "1" && item.data?.action === "migration"));
+    const alreadyApplied = matchesMigratedCatalog(current, selected.source, selected.before, selected.createdAt);
     if (options.apply) {
       if (alreadyApplied) {
         const intents = (await readdir(ROOT)).filter((name) => name.startsWith("intent-") && name.endsWith(".json"));
@@ -153,7 +155,7 @@ try {
         }
       });
       const after = await captureCollections();
-      if (!selected.source.every(({ id, data }) => equal(after.services.find((item) => item.id === id)?.data, data))) throw new Error("Paridad posterior incompleta; revisar antes de habilitar el CMS");
+      if (!matchesMigratedCatalog(after, selected.source, selected.before, selected.createdAt)) throw new Error("Paridad posterior incompleta; revisar antes de habilitar el CMS");
       const receipt = await savePrivate(`receipt-${new Date().toISOString().replaceAll(":", "-")}-${randomUUID()}.json`, { project: PROJECT, planDigest: selected.digest, backupPath, after });
       console.log(`APPLY_COMPLETE ${JSON.stringify({ services: selected.source.length, receipt })}`);
       }

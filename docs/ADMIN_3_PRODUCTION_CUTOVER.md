@@ -6,27 +6,27 @@
 
 | Operación | Responsable | Evidencia exigida |
 | --- | --- | --- |
-| Revisión editorial/comercial de 52 filas | Lucía y propietario | Diferencias privadas por ID y campo aprobadas; precio, descripción, URL y condiciones confirmados |
+| Referencia editorial de 52 filas | Catálogo público aprobado | Diferencias privadas por ID y campo verificadas contra la web; precio, descripción, URL y condiciones conservados |
 | ADC y operación Firebase | Propietario o operador Firebase autorizado | Proyecto `casa-minndara`, permisos mínimos de lectura/escritura; credenciales fuera de Git y chat |
 | Reglas y claims | Operador Firebase + revisor de seguridad | Reglas auditadas; Diego y Lucía con `admin: true`; anónimo y otro usuario rechazados |
 | Merge/Pages/variables | Propietario del repositorio | Workflow y manifest público verificados; último deploy válido conservado |
 | Aceptación funcional | Lucía | Edición, borrador, publicación y teléfono físico reales |
 
-La autorización final debe cubrir **por separado** migración de documentos reales, despliegue de reglas, activación CMS v2, habilitación de escrituras administrativas, y merge/despliegue. No se solicita todavía: antes deben aprobarse los gates previos y quedar un plan Admin SDK fresco y revisable. La asignación de claims del hotfix anterior no autoriza ninguna de estas operaciones.
+Se solicitará **una única autorización de corte** que enumere migración de documentos reales, despliegue de reglas, activación CMS v2, habilitación de escrituras administrativas y merge/despliegue. No se solicita todavía: antes deben completarse los gates previos y quedar un plan Admin SDK fresco y revisable. La asignación de claims del hotfix anterior no autoriza ninguna de estas operaciones.
 
 ## Preflight obligatorio
 
 1. Confirmar `main`, `gh-pages`, último Actions y variables reales. Comparar el manifiesto desplegado con el inventario congelado. Detenerse si hay un nuevo build o cambio editorial no revisado.
 2. Verificar de nuevo reglas desplegadas, claims y accesos. La release leída el 6/12 tiene SHA-256 `865daf02f231ae9bdaea857c8ed5075a1d946ee66a1f05f60e6582a6b8a22086` y **no** es compatible con borradores/historial CMS. No suponer que sigue igual.
 3. Revisar `docs/ADMIN_3_APPROVED_CATALOG.json` y el informe privado `.local/catalog-migration/reconciliation.json`. Comprobar 52 IDs, 52 URLs, 0 extras, textos aprobados, duración, SEO y ausencia de afirmaciones no aprobadas. El respaldo previo es privado.
-4. Configurar ADC legítimas localmente mediante `GOOGLE_APPLICATION_CREDENTIALS` **sin copiar su contenido al repositorio o al chat**. El ejecutor real exige Firebase Admin SDK con ADC; la sesión Firebase CLI sirve para auditorías de lectura, pero no inicializa Firestore Admin SDK en esta instalación.
+4. Configurar ADC legítimas localmente mediante `GOOGLE_APPLICATION_CREDENTIALS` **sin copiar su contenido al repositorio o al chat**. En esta máquina faltan `gcloud` y ADC. Instalar Google Cloud CLI, iniciar sesión con `gcloud auth application-default login --project=casa-minndara`, fijar cuota con `gcloud auth application-default set-quota-project casa-minndara` y, en PowerShell, ejecutar `$env:GOOGLE_APPLICATION_CREDENTIALS = Join-Path $env:APPDATA 'gcloud/application_default_credentials.json'`. El operador necesita lectura de Auth (`roles/firebaseauth.viewer`), lectura de reglas (`roles/firebaserules.viewer`), acceso de datos Firestore (`roles/datastore.user` para el corte, con permiso de escritura) y `serviceusage.services.use` para usar el proyecto de cuota. La sesión Firebase CLI sirve para auditorías de lectura, pero no inicializa Firestore Admin SDK en esta instalación.
 5. Probar reglas propuestas en emulador con cuenta admin y cuentas rechazadas; inspeccionar otras colecciones del proyecto antes de desplegar reglas. Ejecutar `npm test`, build CMS emulado, `npm run test:build`, QA de navegador y `git diff --check` sobre el commit candidato.
 
 ## Secuencia propuesta después de la autorización conjunta
 
 1. Integrar la rama y dejar `CATALOG_CMS_ENABLED` y `CATALOG_ADMIN_WRITES_ENABLED` apagados. Comprobar que el nuevo código de Admin se sirve y que ambos administradores pueden entrar. El merge a `main` dispara Pages; no hacerlo como prueba sin autorización.
 2. Desplegar `firestore.rules` revisadas. Verificar con lecturas reales la release, el claim de ambas cuentas, lectura de servicios, lectura privada de borradores e historial, y rechazo de usuarios ajenos. Si algo falla, restaurar la release anterior antes de continuar.
-3. Ejecutar el dry run **fresco**, ya con las reglas nuevas: `node scripts/cutover-catalog-production.mjs --project=casa-minndara`. El script crea un plan fechado en `.local/admin-3-cutover/` con respaldo completo de `services`, `serviceDrafts`, `servicePaths` e historiales, diferencias por campo, timestamps y conflictos. Exigir 52 actualizaciones, 0 extras y 0 conflictos. Revisar el plan con Lucía. No usar el migrador de emulador en producción.
+3. Ejecutar el dry run **fresco**, ya con las reglas nuevas: `node scripts/cutover-catalog-production.mjs --project=casa-minndara`. El script crea un plan fechado en `.local/admin-3-cutover/` con respaldo completo de `services`, `serviceDrafts`, `servicePaths` e historiales, diferencias por campo, timestamps y conflictos. Exigir 52 actualizaciones, 0 extras, 0 conflictos y ninguna ruta, historial o borrador preexistente para este corte inicial. Cotejar el plan con la web aprobada y el dry run anterior al corte. No usar el migrador de emulador en producción.
 4. Registrar el SHA-256 de reglas del preflight. En la ventana aprobada, ejecutar `node scripts/cutover-catalog-production.mjs --project=casa-minndara --plan=RUTA_PRIVADA --apply --confirm-production-write=casa-minndara --expected-rules-sha256=HASH_AUDITADO`. El script relee proyecto, reglas, claims y documentos; exige igualdad con el plan; guarda respaldo privado antes de una transacción atómica; verifica paridad 52/52 y escribe recibo privado. Ante interrupción después de la transacción, repetir con el mismo plan recupera el recibo sin volver a escribir.
 5. Conservar `CATALOG_ADMIN_WRITES_ENABLED` apagado. Activar `CATALOG_CMS_ENABLED=1` y ejecutar el workflow de Pages autorizado. Verificar `catalog-revision.json` con `snapshotVersion: 2`, 52 IDs/URLs, tarjeta y ficha de cada categoría, sitemap y ausencia de texto legacy. Comprobar 52/52 contra Firestore real y que una ejecución programada sin cambios no construye ni despliega.
 6. Solo tras esa paridad, activar `CATALOG_ADMIN_WRITES_ENABLED=1` y ejecutar una publicación de Pages autorizada para producir `cmsWritesEnabled: true`. Verificar Admin en sesiones nuevas de Diego y Lucía; crear un borrador controlado, comprobar web intacta, publicar y esperar la revisión automática. Verificar un servicio nuevo, modificado y retirado. No exponer ningún token GitHub en el navegador.
@@ -46,7 +46,7 @@ La autorización final debe cubrir **por separado** migración de documentos rea
 - [x] Reconciliación en emulador, reglas emuladas y E2E local básico.
 - [x] Auditoría real de estructura, claims y reglas, solo lectura.
 - [ ] ADC legítimas y dry run **del ejecutor Admin SDK** contra producción, con plan fresco revisado.
-- [ ] Revisión comercial/editorial de las 52 diferencias por Lucía.
+- [ ] Plan privado de 52 diferencias cotejado con la web aprobada, sin conflictos comerciales reales.
 - [ ] Prueba real de acceso de Diego y Lucía y rechazo de un usuario ajeno en el panel público.
 - [ ] Revisión desde teléfono físico y comprobación de la red local.
 - [ ] Ensayo del cron CMS v2 en entorno aislado y auditoría de permisos de otras colecciones.

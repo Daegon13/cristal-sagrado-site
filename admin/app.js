@@ -324,6 +324,17 @@ btnRetryAuth?.addEventListener("click", () => checkAdminSession(auth.currentUser
 
 onAuthStateChanged(auth, checkAdminSession);
 
+// El cron de Pages puede terminar mientras el panel sigue abierto.
+setInterval(async () => {
+  if (!sessionAdminVerified || document.hidden || !productionPage) return;
+  try {
+    const response = await fetch(`${location.pathname.replace(/admin\/?$/, "")}catalog-revision.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!response.ok) return;
+    const manifest = await response.json();
+    if (manifest.snapshotVersion !== publicManifest?.snapshotVersion || manifest.revision !== publicManifest?.revision || manifest.cmsWritesEnabled !== publicManifest?.cmsWritesEnabled) await loadDashboard();
+  } catch { /* La próxima revisión volverá a intentarlo. */ }
+}, 60_000);
+
 document.getElementById("dashboardWork")?.addEventListener("click", () => setActiveTab("tab-servicios"));
 async function loadDashboard() {
   const summary = document.getElementById("dashboardSummary");
@@ -523,7 +534,12 @@ function renderCachedServices() {
       const image = li.querySelector(".item-image");
       if (s.images?.[0] && /^https:\/\//.test(s.images[0])) { image.src = s.images[0]; image.alt = s.name || "Imagen del trabajo"; image.hidden = false; }
       const status = { published: "Publicado", unpublished: "Despublicado", archived: "Archivado", draft: "Borrador" }[s.status] || (s.active === false ? "Inactivo" : "Publicado");
-      const webStatus = publicManifest?.snapshotVersion === 2 && s.status === "published" ? ((publicManifest.versions?.[s.id] || 0) >= (s.version || 0) ? (productionPage ? " · En la web" : " · En esta revisión local") : " · Esperando actualización") : "";
+      const visibleIds = new Set(publicManifest?.activeIds || Object.keys(publicManifest?.versions || {}));
+      const webStatus = publicManifest?.snapshotVersion !== 2 || s.status === "draft" ? "" : s.status === "published"
+        ? visibleIds.has(s.id) && (publicManifest.versions?.[s.id] || 0) >= (s.version || 0)
+          ? (productionPage ? " · En la web" : " · En esta revisión local")
+          : " · Esperando actualización"
+        : visibleIds.has(s.id) ? " · Aún visible en la web" : " · Fuera de la web";
       li.querySelector(".item-status").textContent = `${status}${webStatus} ${s.hasDraft ? "· Borrador pendiente" : ""} ${s.featured ? "· Destacado" : ""}`;
       li.querySelector(".item-desc").textContent = s.descriptionShort ?? s.description ?? "";
       li.querySelector(".item-meta").textContent = `${s.price == null ? "Precio a consultar" : `$${s.price} UYU`}`;
