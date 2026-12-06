@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Administrar trabajos — Cristal Sagrado</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="admin-styles-addon.css">
+
+
+
+
+  <!-- Firebase se importa una sola vez desde app.js para evitar cargas duplicadas. -->
+  <!-- Lógica del panel -->
+  <script type="importmap">{"imports":{"firebase/app":"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js","firebase/auth":"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js","firebase/firestore":"https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"}}</script>
+  <script type="module" src="./app.js" defer></script>
+</head>
+<body class="auth-locked">
+  <!--
+    BLOQUE: Encabezado del panel
+    - Muestra el nombre del sitio y un botón de salir (logout).
+  -->
+  <header class="topbar">
+    <h1>Cristal Sagrado · Mis trabajos</h1>
+    <div class="topbar__right">
+      <span id="userEmail" class="badge"></span>
+      <button id="btnLogout" class="btn btn--ghost">Salir</button>
+    </div>
+  </header>
+
+  <!--
+    BLOQUE: Contenedor principal. Panel con dos tabs: Configuración y Servicios.
+    - La pantalla de login se superpone cuando no hay usuario autenticado.
+  -->
+  <main class="container">
+    <aside class="sidebar">
+      <nav>
+  <button class="tablink active" data-tab="tab-home" type="button">Inicio</button>
+  <button class="tablink" data-tab="tab-servicios" type="button">Trabajos</button>
+    <a class="tablink" data-tab="tab-servicios" href="?cat=roja">Magia roja</a>
+    <a class="tablink" data-tab="tab-servicios" href="?cat=blanca">Magia blanca</a>
+    <a class="tablink" data-tab="tab-servicios" href="?cat=negra">Magia negra</a>
+    <a class="tablink" data-tab="tab-servicios" href="?cat=verde">Magia verde</a>
+    </nav>
+
+    </aside>
+
+    <section class="content">
+      <section id="tab-home" class="tab active">
+        <h2>Hola, Lucía</h2>
+        <p>Desde acá podés revisar tus trabajos y ver cuándo aparecen los cambios en la web.</p>
+        <a class="btn btn--ghost" href="/" target="_blank" rel="noopener">Abrir mi web</a>
+        <p id="dashboardSync" class="card" aria-live="polite">Comprobando estado de la web…</p>
+        <div id="dashboardSummary" class="dashboard-grid" aria-live="polite"></div>
+        <section class="card"><h3>Últimas modificaciones</h3><ul id="dashboardRecent" class="dashboard-recent"></ul></section>
+        <button id="dashboardWork" type="button" class="btn">Ver trabajos</button>
+      </section>
+      <!-- TAB: Gestión de servicios -->
+      <section id="tab-servicios" class="tab">
+        <div class="tabhead">
+          <h2>Trabajos</h2>
+          <div class="tabhead__actions">
+            <button id="btnNewService" class="btn">Nuevo trabajo</button>
+          </div>
+        </div>
+
+        <!-- LISTA: Servicios existentes (ordenables) -->
+        <div class="actions">
+          <label>Buscar <input id="serviceSearch" type="search" placeholder="Nombre del trabajo" /></label>
+          <label>Estado <select id="serviceStatusFilter"><option value="all">Todos</option><option value="published">Publicados</option><option value="draft">Con borrador</option><option value="unpublished">Despublicados</option><option value="archived">Archivados</option></select></label>
+        </div>
+        <p id="cmsAvailability" class="muted" role="status">Comprobando disponibilidad de edición…</p>
+        <p class="muted">Guardar conserva un borrador privado. Después de publicar, la web se actualizará automáticamente.</p>
+        <p id="serviceResultCount" class="muted" aria-live="polite"></p>
+        <ul id="servicesList" class="list"></ul>
+
+
+
+
+        <!-- MODAL: Crear/editar servicio -->
+        <section id="serviceModal" class="editor-screen" aria-labelledby="serviceModalTitle" hidden>
+          <form id="formService" class="card">
+            <h3 id="serviceModalTitle">Nuevo trabajo</h3>
+            <input type="hidden" name="id" />
+
+                <!-- Botón de cierre en forma de "X" -->
+            <button type="button" id="closeServiceModal" class="close-btn">✖</button>
+
+            <div class="editor-mobile-switch" role="group" aria-label="Vista del editor">
+              <button type="button" data-editor-view="edit" aria-pressed="true">Editar</button>
+              <button type="button" data-editor-view="preview" aria-pressed="false">Vista previa</button>
+            </div>
+            <div class="editor-fields">
+
+            <fieldset class="form-block" data-editor-tab="general">
+              <legend>Datos básicos</legend>
+              <div class="grid">
+                <label>
+                  <span>Nombre</span>
+                  <input type="text" name="name" maxlength="200" placeholder="Limpieza energética" />
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="form-block" data-editor-tab="content">
+              <legend>Textos que se ven en la web</legend>
+              <label>
+                <span>Descripción que aparece en el catálogo</span>
+                <textarea name="descriptionShort" rows="3" maxlength="4000" placeholder="Resumen breve para tarjetas y listados"></textarea>
+              </label>
+              <details class="editor-more">
+                <summary>Descripción de la ficha completa</summary>
+              <label>
+                <span>Descripción de la ficha completa</span>
+                <textarea name="descriptionLong" rows="6" maxlength="12000" placeholder="Texto ampliado del trabajo"></textarea>
+              </label>
+              </details>
+            </fieldset>
+
+            <fieldset class="form-block" data-editor-tab="content">
+              <legend>Orientación y alcance</legend>
+              <p class="muted form-help">Escribí un ítem por línea. Las líneas vacías se ignoran.</p>
+              <div class="grid">
+                <label>
+                  <span>Ideal para</span>
+                  <textarea name="idealFor" rows="4" placeholder="Personas con dudas afectivas"></textarea>
+                </label>
+                <details class="editor-more">
+                  <summary>Información adicional y condiciones</summary>
+                <label>
+                  <span>Intenciones</span>
+                  <textarea name="intent" rows="4"></textarea>
+                </label>
+                <label>
+                  <span>Características</span>
+                  <textarea name="benefits" rows="4"></textarea>
+                </label>
+                <label>
+                  <span>Alcance y límites</span>
+                  <textarea name="notFor" rows="4" placeholder="Emergencias médicas o legales"></textarea>
+                </label>
+                </details>
+              </div>
+            </fieldset>
+
+            <fieldset class="form-block" data-editor-tab="images">
+              <legend>Imagen principal y etiquetas</legend>
+              <label>Etiquetas visibles <textarea name="tags" rows="2" placeholder="Una etiqueta por línea"></textarea></label>
+              <label>Imágenes por URL <textarea name="images" rows="3" placeholder="https://.../imagen.webp"></textarea></label>
+              <p class="muted">La primera URL HTTPS es la portada. Podés cambiar el orden de las líneas. La carga desde el dispositivo todavía no está disponible.</p>
+            </fieldset>
+
+            <fieldset class="form-block" data-editor-tab="advanced">
+              <legend>Cómo aparece en buscadores</legend>
+              <label>Dirección permanente del trabajo <input type="text" name="slug" placeholder="limpieza-energetica" /></label>
+              <label>Título <input type="text" name="seoTitle" maxlength="120" /></label>
+              <label>Metadescripción <textarea name="seoDescription" rows="3" maxlength="300"></textarea></label>
+            </fieldset>
+
+            <fieldset class="form-block" data-editor-tab="general">
+              <legend>Precio y orden</legend>
+              <input type="hidden" name="currency" value="UYU" />
+              <div class="grid">
+                <label>
+                  <span>Precio (UYU)</span>
+                  <input type="number" name="price" min="0" step="1" placeholder="1500" />
+                </label>
+                <label>
+                  <span>Duración (días)</span>
+                  <input type="number" name="duration" min="0" max="365" step="1" placeholder="7" />
+                </label>
+                <input type="hidden" name="order" value="0" />
+              </div>
+              <div class="switch-row">
+                <label class="switch">
+                  <input type="checkbox" name="featured" />
+                  <span>Servicio destacado</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="form-block" data-editor-tab="advanced">
+              <legend>Mensaje de consulta</legend>
+              <label>
+                <span>Texto personalizado del mensaje</span>
+                <textarea name="ctaText" rows="3" maxlength="500" placeholder="Opcional. Si queda vacío se genera un mensaje con el nombre del trabajo."></textarea>
+              </label>
+              <div class="whatsapp-preview" aria-live="polite">
+                <strong>Texto que recibirá Lucía</strong>
+                <p id="whatsappPreviewText" class="muted"></p>
+                <span id="whatsappPreviewLink" class="muted"></span>
+              </div>
+            </fieldset>
+
+            <div id="serviceDiagnostics" class="diagnostics" hidden></div>
+            </div>
+
+            <section class="form-block editor-preview-pane" aria-label="Vista previa del trabajo">
+              <h4>Así se verá en tu página</h4>
+              <label>Vista previa <select id="servicePreviewMode"><option value="mobile-card">Tarjeta móvil</option><option value="desktop-card">Tarjeta escritorio</option><option value="mobile-detail">Ficha móvil</option><option value="desktop-detail">Ficha escritorio</option></select></label>
+              <label class="preview-current"><input id="previewCurrent" type="checkbox" /> Comparar con la versión visible ahora</label>
+              <div id="servicePreview" class="service-preview preview-mobile"><iframe id="servicePreviewFrame" title="Vista previa del trabajo" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>
+              <p class="muted">Esta vista no envía consultas ni registra visitas.</p>
+            </section>
+
+            <div class="actions editor-savebar">
+              <button type="button" value="cancel" class="btn btn--ghost">Volver</button>
+              <button type="submit" class="btn">Guardar borrador</button>
+              <button type="button" id="btnPublishService" class="btn btn--ghost">Publicar cambios</button>
+              <button type="button" id="btnDiscardDraft" class="btn btn--ghost">Descartar borrador</button>
+            </div>
+          </form>
+        </section>
+      </section>
+    </section>
+  </main>
+  <div id="adminToast" class="admin-toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="historyDialog" class="history-dialog">
+    <form method="dialog" class="card">
+      <h2>Restaurar una versión</h2>
+      <p>La versión elegida se guardará como borrador para que la revises antes de publicarla.</p>
+      <label>Versión <select id="historyVersion"></select></label>
+      <div class="actions"><button class="btn btn--ghost" value="cancel">Cancelar</button><button class="btn" value="restore">Crear borrador</button></div>
+    </form>
+  </dialog>
+
+  <!--
+    BLOQUE: Pantalla de autenticación (email/contraseña) superpuesta sobre el panel si no hay login.
+  -->
+  <div id="authOverlay" class="auth">
+    <form id="formLogin" method="post" class="card auth__card">
+      <p class="auth__brand">Cristal Sagrado</p>
+      <h2>Iniciar sesión</h2>
+      <label>
+        <span>Email</span>
+        <input type="email" name="email" required />
+      </label>
+      <label>
+        <span>Contraseña</span>
+        <input type="password" name="password" required />
+      </label>
+      <div class="actions auth__actions">
+        <button type="submit" class="btn">Entrar</button>
+        <button id="btnRetryAuth" type="button" class="btn btn--ghost" hidden>Reintentar verificación</button>
+      </div>
+      <p id="authMsg" class="auth__message" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+
+  <script>
+  // Script para cerrar el modal al hacer clic en la "X"
+  const serviceModal = document.getElementById("serviceModal");
+  const closeServiceModal = document.getElementById("closeServiceModal");
+
+  closeServiceModal.addEventListener("click", () => {
+    serviceModal.close();
+  });
+  </script>
+
+</body>
+</html>
