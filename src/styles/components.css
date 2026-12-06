@@ -119,7 +119,7 @@
 .serv-title { margin: .2rem 0; overflow-wrap: anywhere; font-size: 1.4rem; }
 .serv-card-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
 .serv-featured-badge, .serv-intent-chip { display: inline-flex; max-width: 100%; align-items: center; padding: .2rem .6rem; border: 1px solid var(--border); border-radius: 99px; color: var(--gold-soft); font-size: .8rem; overflow-wrap: anywhere; }
-.serv-intents { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .45rem; padding: 0; list-style: none; }
+.serv-intents, .serv-tags { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .45rem; padding: 0; list-style: none; }
 .serv-detail { margin-top: .7rem; }
 .serv-detail-title { margin-bottom: .3rem; }
 .serv-detail-list { display: grid; gap: .25rem; margin: 0; padding-left: 1.2rem; }

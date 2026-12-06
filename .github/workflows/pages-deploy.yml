@@ -41,12 +41,14 @@ jobs:
         run: node scripts/catalog-revision.mjs check
         env:
           CATALOG_CMS_ENABLED: ${{ vars.CATALOG_CMS_ENABLED }}
+          CATALOG_ADMIN_WRITES_ENABLED: ${{ vars.CATALOG_ADMIN_WRITES_ENABLED }}
 
       - name: Build static Astro site
         if: github.event_name != 'schedule' || steps.catalog_revision.outputs.changed == 'true'
         run: npm run build
         env:
           CATALOG_CMS_ENABLED: ${{ vars.CATALOG_CMS_ENABLED }}
+          CATALOG_ADMIN_WRITES_ENABLED: ${{ vars.CATALOG_ADMIN_WRITES_ENABLED }}
           PUBLIC_UMAMI_WEBSITE_ID: ${{ vars.PUBLIC_UMAMI_WEBSITE_ID }}
           PUBLIC_UMAMI_SCRIPT_URL: ${{ vars.PUBLIC_UMAMI_SCRIPT_URL }}
 
