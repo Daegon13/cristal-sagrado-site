@@ -13,7 +13,7 @@ const ACCOUNTS = [
   { label: "Lucía", email: "mayadalucia@gmail.com", uidArg: "expected-lucia-uid" }
 ];
 const options = Object.fromEntries(process.argv.slice(2).map((arg) => {
-  if (!/^--[a-z-]+(?:=.+)?$/.test(arg)) throw new Error("Argumento inválido.");
+  if (!/^--[a-z0-9-]+(?:=.+)?$/.test(arg)) throw new Error("Argumento inválido.");
   const [key, ...value] = arg.slice(2).split("=");
   return [key, value.length ? value.join("=") : true];
 }));

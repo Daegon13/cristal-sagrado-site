@@ -16,10 +16,14 @@ En la auditoría inicial, la sesión de Firebase CLI devolvía HTTP 401 y no hab
 
 ### Diagnóstico real del 2026-12-06
 
-- Diego y Lucía existen en el proyecto correcto, tienen proveedor `password`, están habilitados y ambos carecen por completo de custom claims. La identidad autorizada de Diego puede leer usuarios y reglas y tiene permiso `firebaseauth.users.update`. Lucía figura con `emailVerified: false`; Diego, `true`. La nueva contraseña de Lucía llega al control del claim según el mensaje observado en el panel.
+- Diego y Lucía existen en el proyecto correcto, tienen proveedor `password`, están habilitados y, antes de la recuperación, ambos carecían por completo de custom claims. La identidad autorizada de Diego puede leer usuarios y reglas y tiene permiso `firebaseauth.users.update`. Lucía figura con `emailVerified: false`; Diego, `true`. La nueva contraseña de Lucía llega al control del claim según el mensaje observado en el panel.
 - La release desplegada `projects/casa-minndara/releases/cloud.firestore` tiene SHA-256 `865daf02f231ae9bdaea857c8ed5075a1d946ee66a1f05f60e6582a6b8a22086`. Solo contiene reglas para `settings` y `services`: lectura pública y escritura para los dos correos administrativos autenticados. No consulta el claim `admin`. No hay otras releases de Firebase Rules en el proyecto. Por tanto, añadir el claim no amplía permisos en estas reglas desplegadas, aunque sí habilitará el panel. El control de escrituras CMS en el frontend continúa deshabilitado fuera del emulador.
 - La diferencia entre reglas locales y desplegadas es material. Este hotfix no desplegará reglas ni cambiará el catálogo. Las reglas reales permiten escrituras directas por correo, independientemente del claim; merece una revisión de seguridad separada.
 - Ningún UID ni token se guarda en el repositorio. Los UID se verifican en cada ejecución del script y se exigen explícitamente para `--apply`.
+
+### Aplicación autorizada del 2026-12-06
+
+La persona propietaria confirmó que Lucía es administradora y Diego es desarrollador con los mismos privilegios, y autorizó asignar `admin: true` a ambos. El primer intento se detuvo antes de cualquier escritura por un error de validación de argumentos del script (`sha256` incluye dígitos); se corrigió y se repitió el dry run. Después, el script verificó de nuevo proyecto, ambos UID y hash de reglas, guardó un respaldo privado en `.local/auth-recovery/` y asignó `admin: true` a ambos. Una lectura independiente posterior confirmó en las dos cuentas `adminPresent: true`, `adminType: boolean` y `adminTrue: true`; el hash de reglas continuó idéntico. No se modificaron reglas ni catálogo. Falta que ambos prueben una sesión nueva en el panel público para cerrar el gate de acceso real.
 
 ## Procedimiento de recuperación
 
@@ -47,5 +51,5 @@ Conservar el **primer** respaldo creado por la aplicación; es el que refleja el
 | --- | --- | --- |
 | `PASS_AUTH_DIAGNOSIS` | PASS | Ambas cuentas, claims y reglas desplegadas auditados con credencial administrativa legítima. |
 | `PASS_AUTH_HOTFIX_LOCAL` | PASS | Tests, build y Chrome local completados. |
-| `READY_FOR_AUTH_RECOVERY` | PENDIENTE | Dry run y auditoría completos; falta autorización explícita para asignar claims en producción, considerando que Lucía figura sin email verificado. |
-| `PASS_PRODUCTION_AUTH_VERIFIED` | PENDIENTE | Código desplegado; falta aplicar claims y verificar el acceso real de Diego y Lucía. |
+| `READY_FOR_AUTH_RECOVERY` | PASS | Dry run, auditoría de reglas, UID y autorización explícita completados; claims aplicados y comprobados. |
+| `PASS_PRODUCTION_AUTH_VERIFIED` | PENDIENTE | Claims correctos en Firebase; falta verificar el acceso real de Diego y Lucía en el panel público con sesiones nuevas. |
