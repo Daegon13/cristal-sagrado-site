@@ -422,8 +422,13 @@ function createStaticServiceItemShell() {
   const more = document.createElement("details");
   more.className = "item-more";
   const summary = document.createElement("summary");
-  summary.textContent = "Más acciones";
+  summary.textContent = "⋯";
+  summary.setAttribute("aria-label", "Más opciones del trabajo");
+  summary.title = "Más opciones";
   more.appendChild(summary);
+  const moreMenu = document.createElement("div");
+  moreMenu.className = "item-more-menu";
+  more.appendChild(moreMenu);
   [
     ["up", "↑", "Subir", ""],
     ["down", "↓", "Bajar", ""],
@@ -442,13 +447,13 @@ function createStaticServiceItemShell() {
     if (titleText) button.title = titleText;
     if (className) button.className = className;
     if (act === "edit") actions.appendChild(button);
-    else more.appendChild(button);
+    else moreMenu.appendChild(button);
   });
 
   const view = document.createElement("a");
   view.className = "btn btn--ghost";
   view.dataset.act = "view";
-  view.textContent = "Ver en la web";
+  view.textContent = "Ver en mi web ↗";
   actions.append(view, more);
 
   li.append(image, main, actions);
@@ -520,6 +525,7 @@ function renderCachedServices() {
     })) {
       const li = createStaticServiceItemShell();
       li.dataset.id = s.id;
+      li.dataset.status = s.status || (s.active === false ? "unpublished" : "published");
       li.draggable = cmsWriteAvailable() && s.status !== "draft";
       li.addEventListener("dragstart", (event) => { event.dataTransfer.setData("text/plain", s.id); });
       li.addEventListener("dragover", (event) => event.preventDefault());
@@ -586,7 +592,7 @@ async function openEditService(service, navigate = true) {
   formService.dataset.createdAt = service?.createdAt || "";
   formService.dataset.baseVersion = String(service?.version || 0);
   const modalTitle = document.getElementById("serviceModalTitle");
-  if (modalTitle) modalTitle.textContent = service ? "Editar trabajo" : "Nuevo trabajo";
+  if (modalTitle) modalTitle.textContent = service ? `Editar: ${service.name || service.title || "Trabajo"}` : "Nuevo trabajo";
 
   const draft = service && cmsWriteAvailable() ? await loadDraft(db, service.id) : null;
   if (service) fillForm(formService, draft?.content || service);

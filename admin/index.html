@@ -7,6 +7,7 @@
   <meta name="robots" content="noindex,nofollow" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="admin-styles-addon.css">
+  <link rel="stylesheet" href="polish.css">
 
 
 
@@ -22,7 +23,7 @@
     - Muestra el nombre del sitio y un botón de salir (logout).
   -->
   <header class="topbar">
-    <h1>Cristal Sagrado · Mis trabajos</h1>
+    <h1><span class="brand-mark" aria-hidden="true">✦</span> Cristal Sagrado <small>Administración</small></h1>
     <div class="topbar__right">
       <span id="userEmail" class="badge"></span>
       <button id="btnLogout" class="btn btn--ghost">Salir</button>
@@ -85,7 +86,7 @@
             <input type="hidden" name="id" />
 
                 <!-- Botón de cierre en forma de "X" -->
-            <button type="button" id="closeServiceModal" class="close-btn">✖</button>
+            <button type="button" id="closeServiceModal" class="close-btn" aria-label="Cerrar editor">✕</button>
 
             <div class="editor-mobile-switch" role="group" aria-label="Vista del editor">
               <button type="button" data-editor-view="edit" aria-pressed="true">Editar</button>
@@ -100,6 +101,10 @@
                   <span>Nombre</span>
                   <input type="text" name="name" maxlength="200" placeholder="Limpieza energética" />
                 </label>
+                <label><span>Precio (UYU)</span><input type="number" name="price" min="0" step="1" placeholder="1500" /></label>
+                <label><span>Duración (días)</span><input type="number" name="duration" min="0" max="365" step="1" placeholder="7" /></label>
+                <input type="hidden" name="order" value="0" />
+                <input type="hidden" name="currency" value="UYU" />
               </div>
             </fieldset>
 
@@ -159,19 +164,7 @@
             </fieldset>
 
             <fieldset class="form-block" data-editor-tab="general">
-              <legend>Precio y orden</legend>
-              <input type="hidden" name="currency" value="UYU" />
-              <div class="grid">
-                <label>
-                  <span>Precio (UYU)</span>
-                  <input type="number" name="price" min="0" step="1" placeholder="1500" />
-                </label>
-                <label>
-                  <span>Duración (días)</span>
-                  <input type="number" name="duration" min="0" max="365" step="1" placeholder="7" />
-                </label>
-                <input type="hidden" name="order" value="0" />
-              </div>
+              <legend>Presentación destacada</legend>
               <div class="switch-row">
                 <label class="switch">
                   <input type="checkbox" name="featured" />
@@ -206,9 +199,9 @@
 
             <div class="actions editor-savebar">
               <button type="button" value="cancel" class="btn btn--ghost">Volver</button>
-              <button type="submit" class="btn">Guardar borrador</button>
-              <button type="button" id="btnPublishService" class="btn btn--ghost">Publicar cambios</button>
-              <button type="button" id="btnDiscardDraft" class="btn btn--ghost">Descartar borrador</button>
+              <button type="submit" class="btn btn--ghost">Guardar borrador</button>
+              <button type="button" id="btnPublishService" class="btn">Publicar cambios</button>
+              <button type="button" id="btnDiscardDraft" class="btn btn--danger-soft">Descartar borrador</button>
             </div>
           </form>
         </section>
@@ -248,15 +241,6 @@
     </form>
   </div>
 
-  <script>
-  // Script para cerrar el modal al hacer clic en la "X"
-  const serviceModal = document.getElementById("serviceModal");
-  const closeServiceModal = document.getElementById("closeServiceModal");
-
-  closeServiceModal.addEventListener("click", () => {
-    serviceModal.close();
-  });
-  </script>
 
 </body>
 </html>
