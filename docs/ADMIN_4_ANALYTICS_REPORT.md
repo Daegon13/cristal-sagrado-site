@@ -82,4 +82,4 @@ Tras autorización: crear WIF/cuenta/rol con el alcance aprobado; comparar y des
 
 Para revertir: fijar `ANALYTICS_SYNC_ENABLED=false`, retirar la impersonación WIF o el rol del escritor y revertir Rules/código mediante el proceso aprobado. Los snapshots privados pueden conservarse temporalmente para diagnóstico; eliminarlos requiere una decisión separada. El catálogo y el reporte semanal no dependen de estos documentos.
 
-**PR:** pendiente al redactar este informe. **Commit desplegado:** `ffae8019` según `origin/main` y la comprobación previa; no incluye Admin 4.0.
+**PR:** [#17, borrador](https://github.com/Daegon13/cristal-sagrado-site/pull/17); rama publicada en `e2475a2`, con este ajuste documental posterior. **Commit desplegado:** `ffae8019` según `origin/main` y la comprobación previa; no incluye Admin 4.0.
