@@ -1,6 +1,6 @@
 # Admin 3.0 — protocolo de corte a producción
 
-**Estado al 6 de diciembre de 2026: NO GO para el corte de datos.** El dry run real del Admin SDK pasó con ADC legítimas: 52 actualizaciones, 0 altas, 0 extras y 0 conflictos, sin escrituras productivas. Su plan privado contiene los 52 documentos anteriores y el diff completo por campo; coincide con el plan previo de lectura Firebase CLI. La transacción y el rollback pasaron en un emulador aislado con 52 documentos; no se ejecutaron en producción. Las reglas reales todavía son las antiguas. Faltan acceso real de Diego y Lucía al nuevo panel y aceptación de Lucía desde un teléfono físico.
+**Estado al 7 de diciembre de 2026: corte de datos y activación CMS v2 ejecutados.** Los 52 trabajos fueron migrados, las reglas revisadas se desplegaron y el manifiesto público indica snapshot v2 con escrituras habilitadas. Sigue pendiente la prueba completa de publicación y restauración desde el panel real y la aceptación personal de Lucía. Véase `ADMIN_3_PRODUCTION_REPORT_2026-12-07.md` para recibos, Actions, evidencia y gates actuales.
 
 ## Responsables y límites
 
@@ -12,7 +12,7 @@
 | Merge/Pages/variables | Propietario del repositorio | Workflow y manifest público verificados; último deploy válido conservado |
 | Aceptación funcional | Lucía | Edición, borrador, publicación y teléfono físico reales |
 
-El propietario autorizó por separado subir el código a `main` para probar el panel con CMS apagado. Se solicitará **una única autorización de corte de datos** para migrar documentos reales, desplegar reglas, activar CMS v2 y habilitar escrituras administrativas. El push del código no autoriza esas operaciones.
+El propietario autorizó expresamente el corte definitivo el 7 de diciembre de 2026. Este documento conserva el protocolo y los controles de rollback; el informe enlazado registra lo que se ejecutó y lo que todavía requiere verificación real.
 
 ## Preflight obligatorio
 
@@ -40,7 +40,7 @@ El propietario autorizó por separado subir el código a `main` para probar el p
 - Si ya hubo edición administrativa, detener escrituras, conservar recibo/respaldo y resolver conflictos documento por documento con el operador y Lucía. Revisar por separado el rollback de reglas y Pages. Nunca eliminar historia o borradores posteriores de forma automática.
 - Los archivos de plan, respaldo, intención y recibo están bajo `.local/admin-3-cutover/`, ignorado por Git. Guardar copia privada y cifrada según la política del propietario; no subirlos a Pages.
 
-## Gates antes de pedir autorización
+## Gates previos y pendientes
 
 - [x] Inventario público congelado, 52 IDs y URLs.
 - [x] Reconciliación en emulador, reglas emuladas y E2E local básico.
@@ -50,7 +50,8 @@ El propietario autorizó por separado subir el código a `main` para probar el p
 - [x] ADC legítimas y dry run del ejecutor Admin SDK: 52/52, plan privado completo, paridad con lectura CLI.
 - [x] Transacción y rollback ensayados en emulador aislado: 52/52, segunda aplicación rechazada y edición posterior protegida.
 - [x] Auditoría de colecciones principales: solo `services` y `settings`; respaldo privado de reglas actuales.
-- [ ] Prueba real de acceso de Diego y Lucía y rechazo de un usuario ajeno en el panel público.
+- [x] Diego y Lucía confirmaron acceso al listado del panel público después del despliegue de reglas.
+- [ ] Rechazo de un usuario ajeno autenticado en el panel público; anónimo y usuario sin claim ya fueron rechazados por la API y el emulador, respectivamente.
 - [ ] Revisión desde teléfono físico y comprobación de la red local.
 - [ ] Ensayo del cron CMS v2 en entorno aislado y auditoría de permisos de otras colecciones.
 
