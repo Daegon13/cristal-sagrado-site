@@ -1,75 +1,85 @@
-# Admin 4.0 — Analytics Center
+# Admin 4.0 — Centro privado de estadísticas
 
-**Fecha:** 7 de diciembre de 2026 (America/Montevideo)
-**Rama:** `feat/admin-4.0-analytics-center`, desde `ffae801` (Admin 3.1 y CMS operativo).
-**Estado:** implementación local y propuesta de activación; sin push, despliegue, reglas productivas ni escrituras productivas.
+**Actualizado:** 7 de diciembre de 2026 (America/Montevideo). **Estado:** preparación en la rama `feat/admin-4.0-analytics-center`; producción sin cambios por esta tarea.
 
-## Arquitectura y reutilización
+## Estado y alcance
 
-`Umami API → GitHub Actions con identidad federada → Firestore privado → navegador admin autenticado`.
+El punto de partida `cec2172` está íntegro y es descendiente directo de `ffae8019`, que continúa como `origin/main` al consultar el remoto. `gh-pages` continúa en `346cebb8`. Se pasó de la rama local `main` a `feat/admin-4.0-analytics-center` sin alterar los cuatro commits existentes. El workflow de producción de Pages solo responde a push a `main`; un push a esta rama no despliega el sitio. El CMS v2 y sus 52 fichas siguen en la versión pública anterior.
 
-- `scripts/analytics-snapshot.mjs` consulta y valida tres intervalos (`today`, `days7`, `days30`), compara cada uno con una duración anterior equivalente y escribe IDs estables en `analyticsSnapshots`. La ejecución seca consulta Umami y valida sin inicializar Firebase Admin ni escribir Firestore.
-- Se reutilizan `apiGet`, `buildPeriod`, normalización de URL/fechas y `percentChange` de `scripts/weekly-analytics-report.mjs`. El envío semanal de Resend conserva su interfaz y sus definiciones. El cliente Umami ahora limita reintentos de HTTP 429/5xx y usa timeout de 15 segundos.
-- `.github/workflows/analytics-sync.yml` queda preparado con horario cada hora, dispatch manual seco por defecto, concurrencia y timeout. La tarea programada solo ejecuta si `ANALYTICS_SYNC_ENABLED=true`; al no subir esta rama, no se activa. `ANALYTICS_MIN_INTERVAL_MINUTES` permite espaciar sincronizaciones entre 60 y 1440 minutos sin cambiar el cron.
-- `admin/analytics-center.js` lee exclusivamente documentos concretos tras la verificación de admin. Inicio lee solo `days7`; la sección carga el período y `_status` al abrirse. «Actualizar» vuelve a leer Firestore desde el servidor; nunca inicia Actions ni consulta Umami desde el navegador.
-- La navegación mantiene Inicio, Trabajos, categorías y Estadísticas web. Un módulo futuro del Registro puede agregarse como otra entrada y ruta, sin acoplar sus datos, autenticación ni base a los snapshots analíticos.
+La arquitectura preparada sigue siendo `Umami API → GitHub Actions con WIF → Firestore privado → navegador admin autenticado`. El sincronizador escribe únicamente `analyticsSnapshots/today`, `days7`, `days30` y `_status`. El navegador lee documentos concretos con claim `admin: true`. Las salidas a WhatsApp son intentos de abrir la aplicación; no son mensajes recibidos ni ventas. No se publican snapshots ni datos individuales.
 
-## Esquema y significado de métricas
+## Consumo comprobado en el código
 
-Cuatro documentos como máximo: `analyticsSnapshots/today`, `days7`, `days30`, `_status`. Los tres primeros usan `schemaVersion: 1`, `period`, `timezone`, `startAt`, `endAt`, límites del período anterior, `generatedAt`, `lastSuccessAt`, `status`, `totals`, `comparison`, `events`, `segmentedEvents`, `comparableEventRoutes`, `series`, `sources`, `sourceDenominator`, `pages`, `devices`, `campaigns`, `campaignLeads` y `unavailable`. `_status` guarda `state`, `intervalMinutes`, `lastAttemptAt` y `lastSuccessAt` de la sincronización. No hay historial de visitantes ni identificadores personales.
+Se eliminó la lectura de referrers, páginas, dispositivos, campañas y campañas con clic del **período anterior** en cada uno de los tres rangos. Esas cinco respuestas no se usaban para ninguna comparación. Se conserva su lectura para el período actual. La comparación anterior de `wa_outbound` sigue usando eventos reales; visitantes, sesiones y vistas siguen viniendo de `/stats` para cada intervalo exacto. Los rangos `today`, `days7` y `days30` se solapan parcialmente, pero ninguna respuesta de totales o métricas usa límites idénticos: sumar visitantes únicos o restar agregados alteraría el significado. No hay una segunda respuesta idéntica que compartir entre rangos.
 
-| Dato | Procedencia y alcance |
-| --- | --- |
-| Visitantes, visitas y páginas vistas | Totales de `/stats` solicitados para cada intervalo completo o parcial. Visitantes únicos nunca se obtienen sumando días. |
-| Clics hacia WhatsApp | Evento `wa_outbound`: intentos de abrir la aplicación, no mensajes recibidos, clientes o ventas. `wa_direct_outbound` y `wa_guided_outbound` se muestran separados y **no** se suman al global. |
-| Variación | Diferencia y porcentaje calculados contra un intervalo anterior de igual tiempo transcurrido. Si la base es cero, porcentaje no disponible. Hoy se compara con la misma parte de ayer. |
-| Serie | `/pageviews` proporciona páginas vistas y sesiones; `/events/series` proporciona eventos por hora o día. Visitantes únicos por día se marcan «No disponible». Los subtipos directos/guiados se excluyen del agregado temporal de eventos para evitar duplicar el global. |
-| Fuentes | Clasificación de referrers de Umami en Instagram, Facebook, Google, directo, otros y desconocido. El porcentaje usa la suma de **vistas con referrer recuperado**, no visitantes únicos ni todas las visitas. No se atribuye tráfico directo a Instagram. |
-| Páginas, dispositivos, campañas | Rankings agregados de vistas de `/metrics` y `/utm/metrics`. Campaña y clic hacia WhatsApp solo se relacionan cuando Umami devuelve campaña en el evento. Origen individual de campaña se marca «No disponible» porque no existe un cruce fiable en este snapshot. |
+| Por sincronización exitosa | Cantidad |
+| --- | ---: |
+| `/stats`: actual y anterior × 3 | 6 |
+| `/metrics` y `/utm/metrics`: seis actuales × 3 | 18 |
+| `/metrics?type=event`: anterior × 3 | 3 |
+| `/pageviews` y `/events/series`: actuales × 3 | 6 |
+| **Total Umami** | **33** |
+| Firestore: estado inicial + 3 snapshots + estado final | **5 escrituras** |
+| Firestore: control de intervalo de cada ejecución programada | **1 lectura** |
 
-Los nombres de métricas/URLs se filtran con la normalización privada del reporte semanal: se eliminan parámetros y fragmentos, etiquetas que parezcan datos personales y filas de tamaño excesivo. El script valida totales, arrays, series y tamaño antes de guardar. Si Umami falla, el documento válido anterior se conserva; `_status` registra el error por separado. No se generan archivos de estadísticas en `public/`, `dist/` ni `gh-pages`. El panel usa `textContent` para datos de Firestore.
+El cron inicial es `17 */3 * * *` (UTC) y el mínimo predeterminado es `180` minutos. `ANALYTICS_MIN_INTERVAL_MINUTES` permite intervalos mayores hasta 1440, en múltiplos efectivos de las tres horas del cron; un intervalo menor exige cambiar también el cron. GitHub Actions puede retrasar una ejecución y el control de intervalo puede omitir la siguiente, por lo que las cifras son **máximos teóricos de ciclos exitosos**, no una promesa de ejecución puntual.
 
-## Seguridad y credenciales
+| Horizonte | Jobs programados | Umami, máximo | Firestore, máximo |
+| --- | ---: | ---: | ---: |
+| Día | 8 | 264 consultas | 40 escrituras + 8 lecturas |
+| 30 días | 240 | 7.920 consultas | 1.200 escrituras + 240 lecturas |
+| 31 días | 248 | 8.184 consultas | 1.240 escrituras + 248 lecturas |
 
-`firestore.rules` propone `get` solo para claim `admin: true` y los cuatro IDs permitidos; deniega `list` y todas las escrituras de cliente. El test de emulador comprobó admin autorizado, anónimo y usuario sin claim, denegación de listados y de crear/editar/borrar incluso como admin. Las reglas del CMS no se ampliaron.
+Una ejecución seca hace 33 consultas y ninguna lectura/escritura Firestore. Una ejecución fallida puede hacer menos consultas, dos escrituras de estado y hasta tres escrituras de snapshots antes del error; conserva los documentos válidos anteriores. El reporte semanal usa la misma API por separado y puede coincidir con un ciclo. Los números anteriores no incluyen las lecturas de Lucía: una en Inicio y dos al abrir, cambiar o actualizar el período. El volumen de Firestore queda bajo las [cuotas publicadas para la base gratuita predeterminada](https://cloud.google.com/firestore/pricing), pero comparte esas cuotas con el CMS.
 
-El Firebase Admin SDK omite Security Rules: la protección del escritor requiere **Workload Identity Federation** con proveedor OIDC restringido a `Daegon13/cristal-sagrado-site`, rama `main`, workflow `analytics-sync.yml` y environment `analytics-production`; una cuenta de servicio nueva dedicada, sin clave descargable, con rol personalizado de permisos de entidad estrictamente necesarios y sin `delete`, `list`, gestión de IAM ni privilegios administrativos globales. La capacidad de limitar ese rol a esta colección debe revisarse en IAM antes de habilitarlo: las Rules por sí solas no lo limitan. `UMAMI_API_KEY` sigue en GitHub Secrets; URL, website ID, proyecto, proveedor y cuenta de servicio van en variables de entorno. No se copian secretos al repositorio ni al navegador. [Firebase sobre Admin SDK e IAM](https://firebase.google.com/docs/firestore/security/get-started), [Google Auth Action y condiciones OIDC](https://github.com/google-github-actions/auth).
+## Instalación y límites reales
 
-## Carga y coste estimados
+La web pública carga `https://umami-navy-iota.vercel.app/script.js` con el Website ID público `1947cb75-1c90-4694-9dce-56d8ca7c094d`. La documentación vigente del proyecto describe **Umami self-hosted**, no Umami Cloud. La conexión de Neon muestra el proyecto `cristal-sagrado-analytics` (`bold-thunder-49369997`) bajo una organización con plan `free`; su período de consumo actual es diciembre de 2026 y registró `compute_time_seconds: 7263` en la consulta de solo lectura. La conexión de Vercel muestra el proyecto `umami` y su dominio productivo. La [tarifa Free de Neon](https://neon.com/pricing) publica 100 CU-h/mes, 1 GB de almacenamiento y 5 GB de salida por proyecto. La cifra de segundos de la API no prueba por sí sola CU-h restantes ni el efecto de 7.920 solicitudes nuevas.
 
-Por sincronización: **48 llamadas a Umami** (16 por período), **5 escrituras Firestore** (estado inicial, tres snapshots, estado final) y **1 lectura Firestore** del estado para el control de frecuencia programado. Con 60 minutos y 30 días: **720 jobs, 34.560 llamadas Umami, 3.600 escrituras, 720 lecturas** del sincronizador. La lectura de Lucía suma una por Inicio y dos por apertura/cambio/actualización de período. Solo se conservan cuatro documentos, sobrescritos por ID. El proceso de 90 días se omite para contener llamadas y tamaño.
+El [límite de 50 llamadas por 15 segundos](https://docs.umami.is/docs/cloud/api-key) aplica a **Umami Cloud**; no se atribuye a esta instalación. Faltan el plan y consumo de Vercel para el proyecto Umami, métricas actuales de Neon expresadas en CU-h/almacenamiento/salida, la configuración efectiva de `UMAMI_API_BASE` y la cuota o restricción propia de la API self-hosted. El plan gratuito observado en Neon no autoriza asumir capacidad ni coste adicional cero. **No se activará el cron hasta medir una consulta seca real y verificar el margen del alojamiento.** Si el margen no alcanza, se propondrá un intervalo mayor y se probará antes de cualquier activación; cambiar a un plan pago requiere autorización aparte.
 
-En un repositorio público, los runners estándar de GitHub Actions no cobran minutos según [GitHub Billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions). Las escrituras calculadas son 120/día, por debajo de la cuota gratuita publicada para la base predeterminada de Firestore (20.000 escrituras y 50.000 lecturas diarias); otras cargas del proyecto comparten la cuota y deben revisarse antes de activar. [Cuotas Firestore](https://firebase.google.com/docs/firestore/quotas), [precios por encima de cuota](https://cloud.google.com/firestore/pricing). Umami Cloud documenta 50 llamadas por clave cada 15 segundos; el plan y uso reales de esta instalación **no se pudieron comprobar**. La ejecución lanza menos de 50 llamadas, pero el reporte semanal u otros procesos pueden coincidir y provocar 429. Confirmar límite y consumo contratado antes de fijar 60 minutos. [Límite API de Umami Cloud](https://docs.umami.is/docs/cloud/api-key). No se puede prometer coste total cero sin verificar plan, tráfico y cuotas compartidas.
+## Seguridad de Firebase y WIF
 
-## Pruebas y evidencia
+El panel usa el proyecto `casa-minndara` según `admin/config.js`. Se necesita comparar el `FIREBASE_PROJECT_ID` real de Actions con ese valor antes de escribir. El diff de `firestore.rules` frente a `origin/main` agrega **solo** `analyticsSnapshots/{period}`: `get` para cuatro IDs con claim `admin: true`; `list` y todas las escrituras de cliente denegadas. El emulador confirmó lecturas admin, denegación para anónimos y usuarios sin claim, denegación de escrituras incluso para admin, lectura pública de un servicio activo y protección de borradores e historial. Faltan la lectura de la versión de Rules desplegada y la verificación de sesión administrativa productiva; las credenciales de `gcloud` y `gh` no están disponibles en este entorno. No se modificaron claims.
 
-- `npm test`: **75/75**. Incluye rangos en Montevideo, base anterior cero, privacidad, API mock válida, HTTP 401 antes del fan-out, IDs estables y conservación al fallar. El reporte semanal conserva sus tests.
-- Emulador Firestore aislado `demo-cristal-analytics-security`: **PASS** para permisos de lectura y escrituras, usando `firebase-tools@13.35.1` y JBR 17. El CLI actual requiere Java 21, no instalado aquí.
-- `npm run build` aislado con Firestore de loopback no disponible y snapshot v1 preservada: **PASS**, 72 páginas. `npm run test:build`: **PASS**, 52 fichas (20 blanca, 18 roja, 5 negra, 9 verde). El intento inicial de build con lectura Firestore actual falló por discrepancia de snapshot/copy preexistente; el archivo generado se restauró antes del build aislado. No se validó aquí un build CMS v2 contra la base real.
-- Chrome headless con **datos sintéticos identificados**: renderizado de cuatro métricas, selector de gráfico y ancho sin overflow global a 320, 390, 768, 1024 y 1440 px. Capturas completas: [escritorio](visual-qa/admin4-analytics-1440.png) y [móvil](visual-qa/admin4-analytics-390.png). No son pruebas de teléfono físico, Safari ni sesión real de Lucía.
-- Auth y Firestore de emulador `demo-cristal-catalog`: **PASS_EMULATOR_AUTH_READ**. Una cuenta demo con claim admin entró al panel real, vio el resumen de 7 días y los tres períodos sintéticos (17, 42 y 3 visitantes), cambió de período y actualizó desde Firestore. `scripts/seed-analytics-emulator.mjs` se niega a escribir fuera de `127.0.0.1:8080` y el proyecto demo. No se tocaron Auth ni Firestore productivos.
-- `git diff --check`: **PASS**. No se ejecutaron llamadas reales a Umami ni escrituras productivas.
+La vinculación propuesta para Workload Identity Federation usa un proveedor OIDC de GitHub con condición que exija simultáneamente:
 
-**Vista local sintética:** `http://127.0.0.1:4324/.local/admin4-analytics-preview.html` mientras esté activo el servidor local; el fixture `.local/` no se versiona ni se publica. Para regenerarlo: `node scripts/qa-analytics-preview.mjs`. El panel real local está en `http://127.0.0.1:4324/admin/` y, sin reglas ni snapshots productivos, no mostrará estadísticas reales.
+```text
+assertion.repository == 'Daegon13/cristal-sagrado-site'
+assertion.ref == 'refs/heads/main'
+assertion.workflow_ref == 'Daegon13/cristal-sagrado-site/.github/workflows/analytics-sync.yml@refs/heads/main'
+assertion.environment == 'analytics-production'
+```
+
+Se creará una cuenta de servicio dedicada sin claves descargables y se permitirá su impersonación solamente a ese principal federado. El environment `analytics-production` debe restringirse a `main`; exigir aprobación humana en **cada job** impediría la actualización automática, por lo que el control de activación se mantiene en la variable `ANALYTICS_SYNC_ENABLED` y la autorización previa de este plan. El rol candidato contiene solo `datastore.entities.get`, `datastore.entities.create` y `datastore.entities.update` (y un permiso de base adicional únicamente si la prueba real demuestra necesidad), sin `delete`, `list` ni administración global. [Google Cloud documenta](https://cloud.google.com/firestore/docs/security/iam) que el Admin SDK elude Security Rules y que `set` sin precondición requiere `create` y `update`. WIF restringe **quién** obtiene la identidad, pero con la base predeterminada compartida ese rol puede escribir también documentos del catálogo. [IAM Conditions identifica bases Firestore](https://cloud.google.com/iam/docs/conditions-attribute-reference) como recurso, no colecciones. Por tanto, **no se ha demostrado aislamiento suficiente por colección** en el proyecto actual.
+
+Alternativa para decidir antes de activar: una base Firestore dedicada con IAM acotado a esa base y Rules/clientes adaptados, previa comprobación de facturación; las [bases nombradas no reciben cuota gratuita](https://cloud.google.com/firestore/pricing). Otra opción es un escritor con token Firebase ID sujeto a Rules, que requiere diseñar y probar el intercambio de identidad y cambia el proceso actual. Ninguna se ejecutó. Autorizar explícitamente el riesgo residual de la base compartida sería otra decisión, pero no equivale a `PASS_WIF_IAM` con aislamiento por colección.
+
+## Validación y datos reales
+
+- `npm test`: **75/75** después de la reducción. El mock comprueba exactamente 33 URL, la lectura anterior de eventos y que la comparación de `wa_outbound` conserva valores distintos.
+- Emulador Firestore aislado `demo-cristal-analytics-security`: **PASS** para la colección privada y las lecturas indicadas de catálogo, borrador e historial. Se usó `firebase-tools@13.35.1` con JBR 17 y puerto 18081 porque 18080 estaba ocupado.
+- `git diff --check`: **PASS**. Node local 22.13.1 queda por debajo del mínimo `>=22.19.0`; se comprobó que 22.19.0 está disponible mediante `npx`. Build e interfaz visual no se repitieron porque no cambiaron desde `cec2172`; el informe anterior registró build de 72 páginas, 52 fichas y Chrome sintético a cinco anchos.
+- **Datos reales:** sin consulta autenticada a Umami en esta tarea. No hay evidencia actual de visitantes, sesiones, vistas, eventos, series, zona horaria, fecha de actualización ni comparación con el panel. Ningún cero se usa como sustituto. La primera prueba debe ser un `DRY_RUN=true` con la API real, contrastando el mismo rango en el panel de Umami y sin imprimir URL privadas ni eventos individuales.
 
 ## Gates
 
-| Gate | Estado |
+| Gate | Estado al 7/12/2026 |
 | --- | --- |
-| `PASS_ANALYTICS_DATA_MODEL` | PASS_LOCAL: esquema, validación y cuatro IDs estables. |
-| `PASS_ANALYTICS_METRIC_INTEGRITY` | PASS_LOCAL: totales por intervalo, no duplicación de subtipos y comparaciones parciales. API real pendiente. |
-| `PASS_ANALYTICS_SECURITY` | PARTIAL: Rules en emulador; IAM y reglas desplegadas pendientes. |
-| `PASS_ANALYTICS_SYNC_LOCAL` | PASS_MOCK: no ejecución con Umami real ni WIF. |
-| `PASS_ANALYTICS_UI` | PASS_LOCAL: Chrome sintético y lectura autenticada en emuladores. Cuenta productiva pendiente. |
-| `PASS_ANALYTICS_RESPONSIVE` | PASS_SYNTHETIC_CHROME a cinco anchos; teléfono físico pendiente. |
-| `PASS_CMS_REGRESSION` | PARTIAL: tests, 52 rutas y login demo; edición y publicación CMS no repetidas. |
-| `READY_FOR_ANALYTICS_PRODUCTION` | **NO GO** hasta verificar límites Umami, IAM/WIF, Rules y flujo real aislado. |
-| `PASS_ANALYTICS_PRODUCTION`, `PASS_LUCIA_ACCEPTANCE` | PENDIENTES. |
+| `PASS_UMAMI_QUOTA` | **PENDIENTE**: Neon Free identificado; margen Neon y plan/uso Vercel sin confirmar. |
+| `PASS_ANALYTICS_SECURITY` | **PARCIAL**: Rules y regresión básica pasan en emulador; Rules desplegadas y sesión admin productiva pendientes. |
+| `PASS_WIF_IAM` | **NO GO**: identidad aún sin configurar y aislamiento de colección no demostrado en base compartida. |
+| `PASS_ANALYTICS_REAL_DATA` | **PENDIENTE**: API y panel reales no consultados. |
+| `READY_FOR_ANALYTICS_PRODUCTION` | **NO GO** hasta resolver los cuatro puntos anteriores y obtener autorización. |
+| `PASS_ANALYTICS_DEPLOYMENT`, `PASS_ANALYTICS_PRODUCTION`, `PASS_ANALYTICS_SCHEDULE`, `PASS_CMS_REGRESSION` | Pendientes de despliegue autorizado y comprobación real. |
+| `PASS_LUCIA_ACCEPTANCE` | Pendiente de la revisión personal de Lucía. |
 
-## Propuesta única de activación y rollback
+## Activación propuesta y rollback
 
-Tras revisión humana del código, capturas, límites y gasto compartido: (1) configurar proveedor WIF y cuenta/rol dedicados, proteger el environment y cargar variables/secretos en GitHub sin compartir claves; (2) probar manualmente `workflow_dispatch` seco con la API real y confirmar los 48 resultados sin datos privados; (3) desplegar **solo** el bloque nuevo de Rules tras comparar reglas productivas actuales con este archivo y repetir emulador; (4) autorizar en una misma decisión el merge/despliegue de código, la primera ejecución manual no seca y `ANALYTICS_SYNC_ENABLED=true` con intervalo inicial de 60 minutos; (5) comprobar los cuatro documentos, login real de Lucía, tres períodos, antigüedad, móvil y consumo durante al menos un ciclo; luego declarar producción y aceptación por separado. Los pasos productivos requieren autorización explícita y no se ejecutaron.
+La rama y una PR pueden publicarse para revisión sin activar producción. Antes de solicitar la decisión final: verificar variables/Secrets de GitHub sin mostrar sus valores sensibles, Rules y claims productivos por lectura, cuotas y consumo del alojamiento, y una consulta seca a Umami comparada con el panel. La solicitud única debe elegir el aislamiento del escritor y cubrir WIF/IAM, Rules, merge a `main` (que despliega Pages), primera escritura, cron, verificación de Lucía y reversión.
 
-Para revertir: desactivar `ANALYTICS_SYNC_ENABLED`, revocar la vinculación WIF o el rol del escritor, volver a la versión anterior de Rules y código admin mediante el procedimiento de despliegue aprobado. Los snapshots privados pueden conservarse durante el diagnóstico y eliminarse después bajo una decisión explícita; el catálogo y el reporte semanal no dependen de ellos. La ausencia de snapshots muestra «Estadísticas todavía no configuradas».
+Tras autorización: crear WIF/cuenta/rol con el alcance aprobado; comparar y desplegar solo el bloque nuevo de Rules; ejecutar la primera sincronización manual; verificar los cuatro documentos; fusionar y comprobar `https://cristal-sagrado.com/admin/`; verificar autenticación, selector, gráficos y valores; activar `ANALYTICS_SYNC_ENABLED=true` con 180 minutos; observar una ejecución programada; comprobar el CMS y las 52 fichas. El acceso de Lucía requiere sus propias credenciales y su revisión personal; los claims existentes no se alteran.
 
-**Commits de implementación:** `9939867` (sincronización y reglas), `901d02e` (interfaz y QA) y `b160133` (límite de serie). Consultar `git log -1` para el commit que incorpora este informe.
+Para revertir: fijar `ANALYTICS_SYNC_ENABLED=false`, retirar la impersonación WIF o el rol del escritor y revertir Rules/código mediante el proceso aprobado. Los snapshots privados pueden conservarse temporalmente para diagnóstico; eliminarlos requiere una decisión separada. El catálogo y el reporte semanal no dependen de estos documentos.
+
+**PR:** pendiente al redactar este informe. **Commit desplegado:** `ffae8019` según `origin/main` y la comprobación previa; no incluye Admin 4.0.

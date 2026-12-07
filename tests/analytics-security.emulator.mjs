@@ -23,6 +23,20 @@ try {
     await assertFails(deleteDoc(doc(db, path)));
   }
   assert.equal((await getDoc(doc(admin, path))).data().totals.visitors, 5);
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "services/sample"), { active: true });
+    await setDoc(doc(db, "serviceDrafts/sample"), { status: "draft" });
+    await setDoc(doc(db, "serviceHistory/sample/versions/1"), { action: "published" });
+  });
+  await assertSucceeds(getDoc(doc(anonymous, "services/sample")));
+  await assertSucceeds(getDoc(doc(regular, "services/sample")));
+  await assertFails(getDoc(doc(anonymous, "serviceDrafts/sample")));
+  await assertFails(getDoc(doc(regular, "serviceDrafts/sample")));
+  await assertSucceeds(getDoc(doc(admin, "serviceDrafts/sample")));
+  await assertFails(getDoc(doc(anonymous, "serviceHistory/sample/versions/1")));
+  await assertFails(getDoc(doc(regular, "serviceHistory/sample/versions/1")));
+  await assertSucceeds(getDoc(doc(admin, "serviceHistory/sample/versions/1")));
   console.log("Analytics Rules: lectura admin por ID, sin listados ni escrituras cliente");
 } finally {
   await env.cleanup();

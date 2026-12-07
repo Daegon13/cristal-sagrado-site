@@ -46,12 +46,23 @@ test("valid API mock reads totals for both intervals and writes stable document 
     if (url.pathname.endsWith("/stats")) return { ok: true, json: async () => ({ visitors: 7, visits: 8, pageviews: 10 }) };
     if (url.pathname.endsWith("/pageviews")) return { ok: true, json: async () => ({ pageviews: [], sessions: [] }) };
     if (url.pathname.endsWith("/events/series")) return { ok: true, json: async () => [] };
+    if (url.pathname.endsWith("/metrics") && url.searchParams.get("type") === "event") {
+      const count = url.searchParams.get("startAt") === String(ranges.days7.previous.start) ? 2 : 5;
+      return { ok: true, json: async () => [{ x: "wa_outbound", y: count }] };
+    }
     return { ok: true, json: async () => [] };
   };
   const db = { collection: (name) => { assert.equal(name, "analyticsSnapshots"); return { doc: (id) => ({ set: (snapshot) => writes.push({ id, snapshot }) }) }; } };
   await syncSnapshots({ db, base: "https://umami.example/api", websiteId: "site", apiKey: "fake", now, dryRun: false, fetchImpl });
   assert.deepEqual(writes.map(({ id }) => id), ["today", "days7", "days30"]);
   assert.equal(writes[2].snapshot.totals.visitors, 7);
+  assert.equal(writes[1].snapshot.comparison.whatsappClicks.current, 5);
+  assert.equal(writes[1].snapshot.comparison.whatsappClicks.previous, 2);
   assert.equal(seen.filter((url) => url.pathname.endsWith("/stats")).length, 6);
-  assert.equal(seen.length, 48);
+  assert.equal(seen.length, 33);
+  for (const range of Object.values(ranges)) {
+    const previous = seen.filter((url) => url.searchParams.get("startAt") === String(range.previous.start));
+    assert.deepEqual(previous.map((url) => url.pathname.split("/").at(-1)).sort(), ["metrics", "stats"]);
+    assert.equal(previous.find((url) => url.pathname.endsWith("/metrics")).searchParams.get("type"), "event");
+  }
 });

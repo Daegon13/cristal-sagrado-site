@@ -118,12 +118,13 @@ export async function fetchSnapshot(id, range, { base, websiteId, apiKey, now = 
     if (![events, referrers, pages, devices, campaigns, campaignLeads].every(Array.isArray)) throw new Error("Umami devolvió métricas incompletas.");
     return { events, referrers, pages, devices, campaigns, campaignLeads };
   };
-  const [currentMetrics, previousMetrics, series, eventSeries] = await Promise.all([
-    fetchMetrics(range.current), fetchMetrics(range.previous), get("pageviews", range.current, { unit: id === "today" ? "hour" : "day" }),
+  const [currentMetrics, previousEvents, series, eventSeries] = await Promise.all([
+    fetchMetrics(range.current), get("metrics", range.previous, { type: "event", limit: 100 }), get("pageviews", range.current, { unit: id === "today" ? "hour" : "day" }),
     get("events/series", range.current, { unit: id === "today" ? "hour" : "day", limit: 1000 }),
   ]);
+  if (!Array.isArray(previousEvents)) throw new Error("Umami devolvió eventos anteriores incompletos.");
   if (!Array.isArray(eventSeries) || eventSeries.length >= 1000) throw new Error("Serie de eventos incompleta o excesiva.");
-  return makeSnapshot(id, range, buildPeriod(currentStats, currentMetrics), buildPeriod(previousStats, previousMetrics), series, eventSeries, now);
+  return makeSnapshot(id, range, buildPeriod(currentStats, currentMetrics), buildPeriod(previousStats, { events: previousEvents }), series, eventSeries, now);
 }
 
 export async function syncSnapshots({ db, base, websiteId, apiKey, now = new Date(), dryRun = true, fetchImpl = fetch }) {
@@ -149,7 +150,7 @@ async function main() {
     db = getFirestore();
   }
   const statusRef = db?.collection("analyticsSnapshots").doc("_status");
-  const interval = Number(process.env.ANALYTICS_MIN_INTERVAL_MINUTES || 60);
+  const interval = Number(process.env.ANALYTICS_MIN_INTERVAL_MINUTES || 180);
   if (!Number.isInteger(interval) || interval < 60 || interval > 1440) throw new Error("Intervalo de sincronización inválido.");
   if (statusRef && process.env.GITHUB_EVENT_NAME === "schedule") {
     const previous = await statusRef.get();
