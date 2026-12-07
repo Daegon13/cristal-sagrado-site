@@ -21,7 +21,7 @@ El catálogo CMS v2 está desplegado en `casa-minndara` y el sitio público lee 
 | Variables del entorno `github-pages` | `CATALOG_CMS_ENABLED=1`, `CATALOG_ADMIN_WRITES_ENABLED=1` |
 | [Build CMS v2](https://github.com/Daegon13/cristal-sagrado-site/actions/runs/47751907997) | Aprobado, snapshot v2 con escrituras apagadas durante la verificación de paridad |
 | [Build con escrituras](https://github.com/Daegon13/cristal-sagrado-site/actions/runs/47752233303) | Aprobado, `cmsWritesEnabled: true` |
-| [Manifiesto público](https://cristal-sagrado.com/catalog-revision.json) | `snapshotVersion: 2`, 52 IDs, `cmsWritesEnabled: true`, commit `baaeca3921844791612dbd083df86daddceea0af`, revisión `2706ca4d76465a3f213048cb202eac96fb9d3355238b3009f56a359e2d7a282d` |
+| [Manifiesto público](https://cristal-sagrado.com/catalog-revision.json) | `snapshotVersion: 2`, 52 IDs, `cmsWritesEnabled: true`, revisión inicial `2706ca4d76465a3f213048cb202eac96fb9d3355238b3009f56a359e2d7a282d`; el campo `commit` identifica el último build de `main` |
 | Compilación local desde Firestore real | 72 páginas, 52 rutas CMS, `test:build` aprobado |
 | Verificación HTTP del sitio desplegado | 20 tarjetas blancas, 18 rojas, 5 negras y 9 verdes; 52 fichas con precio, CTA y canonical; 52 URLs en sitemap, 0 errores |
 | Detección de cambios sin publicación | Revisión Firestore y Pages iguales; el comprobador indicó `build omitido` |
