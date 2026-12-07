@@ -102,9 +102,14 @@ async function captureCollectionsRest() {
       const response = await fetch(url, { headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw new Error(`Lectura ${path}: HTTP ${response.status}`);
       const body = await response.json();
+      const decodeFields = (fields) => Object.fromEntries(Object.entries(fields || {}).map(([key, value]) => {
+        const decoded = decodeFirestoreValue(value);
+        if (decoded === undefined) throw new Error(`Campo no compatible con respaldo JSON: ${path}/${key}`);
+        return [key, decoded];
+      }));
       items.push(...(body.documents || []).map((item) => ({
         id: item.name.split("/").at(-1), exists: true, updateTime: firestoreUpdateStamp(item.updateTime),
-        data: Object.fromEntries(Object.entries(item.fields || {}).map(([key, value]) => [key, decodeFirestoreValue(value)]))
+        data: decodeFields(item.fields)
       })));
       next = body.nextPageToken || "";
     } while (next);
