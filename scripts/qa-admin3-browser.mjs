@@ -95,7 +95,8 @@ try {
   } else {
   await evalJs("document.getElementById('formService').requestSubmit()");
   await waitFor("document.getElementById('adminToast').textContent.includes('borrador')", "borrador guardado");
-  const base = `http://127.0.0.1:8080/v1/projects/demo-cristal-catalog/databases/(default)/documents`;
+  const firestorePort = emulatorMode === "2" ? 18080 : 8080;
+  const base = `http://127.0.0.1:${firestorePort}/v1/projects/demo-cristal-catalog/databases/(default)/documents`;
   const get = async (path) => { const response = await fetch(`${base}/${path}`, { headers: { authorization: "Bearer owner" } }); return response.status === 404 ? null : response.json(); };
   const serviceBeforePublish = await get(`services/${before.id}`);
   const draft = await get(`serviceDrafts/${before.id}`);
