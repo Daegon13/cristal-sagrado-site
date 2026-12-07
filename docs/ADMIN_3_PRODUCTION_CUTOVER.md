@@ -1,6 +1,6 @@
 # Admin 3.0 — protocolo de corte a producción
 
-**Estado al 6 de diciembre de 2026: NO GO.** No hay autorización de este corte ni ADC legítimas disponibles en este equipo para ejecutar el dry run de Firebase Admin SDK. Las reglas reales no son las reglas CMS locales. Falta revisar el plan real por campo y probar Diego, Lucía y un usuario rechazado en el navegador público. Falta la aceptación de Lucía desde un teléfono físico.
+**Estado al 6 de diciembre de 2026: NO GO.** El dry run real de solo lectura se completó mediante la sesión Firebase CLI autorizada: 52 actualizaciones, 0 altas, 0 extras y 0 conflictos. El plan privado contiene los 52 documentos anteriores y las diferencias completas por campo; todavía no hubo escritura productiva. No hay ADC legítimas disponibles en este equipo para ejecutar la transacción Admin SDK ni su rollback. Las reglas reales no son las reglas CMS locales. Faltan acceso real de Diego y Lucía al nuevo panel, rechazo de un usuario ajeno y aceptación de Lucía desde un teléfono físico.
 
 ## Responsables y límites
 
@@ -18,8 +18,8 @@ Se solicitará **una única autorización de corte** que enumere migración de d
 
 1. Confirmar `main`, `gh-pages`, último Actions y variables reales. Comparar el manifiesto desplegado con el inventario congelado. Detenerse si hay un nuevo build o cambio editorial no revisado.
 2. Verificar de nuevo reglas desplegadas, claims y accesos. La release leída el 6/12 tiene SHA-256 `865daf02f231ae9bdaea857c8ed5075a1d946ee66a1f05f60e6582a6b8a22086` y **no** es compatible con borradores/historial CMS. No suponer que sigue igual.
-3. Revisar `docs/ADMIN_3_APPROVED_CATALOG.json` y el informe privado `.local/catalog-migration/reconciliation.json`. Comprobar 52 IDs, 52 URLs, 0 extras, textos aprobados, duración, SEO y ausencia de afirmaciones no aprobadas. El respaldo previo es privado.
-4. Configurar ADC legítimas localmente mediante `GOOGLE_APPLICATION_CREDENTIALS` **sin copiar su contenido al repositorio o al chat**. En esta máquina faltan `gcloud` y ADC. Instalar Google Cloud CLI, iniciar sesión con `gcloud auth application-default login --project=casa-minndara`, fijar cuota con `gcloud auth application-default set-quota-project casa-minndara` y, en PowerShell, ejecutar `$env:GOOGLE_APPLICATION_CREDENTIALS = Join-Path $env:APPDATA 'gcloud/application_default_credentials.json'`. El operador necesita lectura de Auth (`roles/firebaseauth.viewer`), lectura de reglas (`roles/firebaserules.viewer`), acceso de datos Firestore (`roles/datastore.user` para el corte, con permiso de escritura) y `serviceusage.services.use` para usar el proyecto de cuota. La sesión Firebase CLI sirve para auditorías de lectura, pero no inicializa Firestore Admin SDK en esta instalación.
+3. Revisar `docs/ADMIN_3_APPROVED_CATALOG.json` y el plan privado `.local/admin-3-cutover/plan-*.json`. Comprobar 52 IDs, 52 URLs, 0 extras, textos aprobados, duración, SEO y ausencia de afirmaciones no aprobadas. El plan de solo lectura del 6/12 contiene 52 estados anteriores, 988 diferencias de campos CMS y 0 conflictos; su SHA-256 de archivo es `799284cace4f93d673d752f6df9a07b316d5a591992dec5c7f9958a4bc7ae3b2`. Conservarlo fuera de Git y no reutilizarlo si cambian documentos reales.
+4. Configurar ADC legítimas localmente mediante `GOOGLE_APPLICATION_CREDENTIALS` **sin copiar su contenido al repositorio o al chat**. En esta máquina faltan `gcloud` y ADC. Instalar Google Cloud CLI, iniciar sesión con `gcloud auth application-default login --project=casa-minndara`, fijar cuota con `gcloud auth application-default set-quota-project casa-minndara` y, en PowerShell, ejecutar `$env:GOOGLE_APPLICATION_CREDENTIALS = Join-Path $env:APPDATA 'gcloud/application_default_credentials.json'`. El operador necesita lectura de Auth (`roles/firebaseauth.viewer`), lectura de reglas (`roles/firebaserules.viewer`), acceso de datos Firestore (`roles/datastore.user` para el corte, con permiso de escritura) y `serviceusage.services.use` para usar el proyecto de cuota. La sesión Firebase CLI solo permite `--firebase-cli-oauth` para un dry run de lectura; aplicar o revertir siguen exigiendo Firebase Admin SDK con ADC.
 5. Probar reglas propuestas en emulador con cuenta admin y cuentas rechazadas; inspeccionar otras colecciones del proyecto antes de desplegar reglas. Ejecutar `npm test`, build CMS emulado, `npm run test:build`, QA de navegador y `git diff --check` sobre el commit candidato.
 
 ## Secuencia propuesta después de la autorización conjunta
@@ -45,8 +45,9 @@ Se solicitará **una única autorización de corte** que enumere migración de d
 - [x] Inventario público congelado, 52 IDs y URLs.
 - [x] Reconciliación en emulador, reglas emuladas y E2E local básico.
 - [x] Auditoría real de estructura, claims y reglas, solo lectura.
-- [ ] ADC legítimas y dry run **del ejecutor Admin SDK** contra producción, con plan fresco revisado.
-- [ ] Plan privado de 52 diferencias cotejado con la web aprobada, sin conflictos comerciales reales.
+- [x] Dry run real de solo lectura con sesión Firebase CLI: 52 actualizaciones, 0 conflictos, plan y respaldo privados por ID y campo.
+- [x] Plan privado de 52 servicios cotejado con la web aprobada; 988 cambios de esquema y copy, sin diferencias en nombre, precio ni categoría.
+- [ ] ADC legítimas y ensayo de lectura del ejecutor Admin SDK; regenerar plan fresco antes de cualquier escritura.
 - [ ] Prueba real de acceso de Diego y Lucía y rechazo de un usuario ajeno en el panel público.
 - [ ] Revisión desde teléfono físico y comprobación de la red local.
 - [ ] Ensayo del cron CMS v2 en entorno aislado y auditoría de permisos de otras colecciones.

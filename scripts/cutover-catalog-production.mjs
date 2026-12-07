@@ -2,12 +2,14 @@
 import { readFile, mkdir, writeFile, readdir } from "node:fs/promises";
 import { resolve, relative, isAbsolute } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { initializeApp, applicationDefault, deleteApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { catalogDocuments, reconciliationPlan } from "../src/lib/catalog-migration.js";
 import { ALLOWED_EMAILS, firebaseConfig } from "../admin/config.js";
-import { equal, matchesMigratedCatalog } from "./catalog-cutover-state.mjs";
+import { decodeFirestoreValue } from "./sync-public-services.mjs";
+import { equal, firestoreUpdateStamp, matchesMigratedCatalog } from "./catalog-cutover-state.mjs";
 
 const PROJECT = "casa-minndara";
 const ROOT = resolve(".local", "admin-3-cutover");
@@ -16,10 +18,12 @@ const options = Object.fromEntries(process.argv.slice(2).map((argument) => {
   const [key, ...parts] = argument.slice(2).split("=");
   return [key, parts.length ? parts.join("=") : true];
 }));
-const known = new Set(["project", "plan", "apply", "rollback", "confirm-production-write", "expected-rules-sha256"]);
+const known = new Set(["project", "plan", "apply", "rollback", "confirm-production-write", "expected-rules-sha256", "firebase-cli-oauth"]);
 for (const key of Object.keys(options)) if (!known.has(key)) throw new Error(`Opción desconocida: ${key}`);
 if (options.project !== PROJECT || firebaseConfig.projectId !== PROJECT) throw new Error("Proyecto de destino incorrecto");
 if (options.apply && options.rollback) throw new Error("Elegí aplicar o revertir");
+if (options["firebase-cli-oauth"] && options["firebase-cli-oauth"] !== true) throw new Error("--firebase-cli-oauth no acepta valor");
+if (options["firebase-cli-oauth"] && (options.apply || options.rollback)) throw new Error("La sesión CLI solo permite dry run; escrituras requieren ADC");
 if (process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error("Este ejecutor no admite emuladores");
 for (const variable of ["GOOGLE_CLOUD_PROJECT", "GCLOUD_PROJECT"]) if (process.env[variable] && process.env[variable] !== PROJECT) throw new Error(`${variable} apunta a otro proyecto`);
 if (process.env.FIREBASE_CONFIG?.trim().startsWith("{") && JSON.parse(process.env.FIREBASE_CONFIG).projectId !== PROJECT) throw new Error("FIREBASE_CONFIG apunta a otro proyecto");
@@ -27,12 +31,25 @@ if (options.apply || options.rollback) {
   if (options["confirm-production-write"] !== PROJECT || !/^[a-f0-9]{64}$/.test(options["expected-rules-sha256"] || "")) throw new Error("Escritura exige confirmación del proyecto y hash de reglas auditadas");
   if (!options.plan || typeof options.plan !== "string") throw new Error("Escritura exige --plan=RUTA_PRIVADA");
 }
-if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) throw new Error("El ejecutor Admin SDK exige ADC legítimas configuradas fuera del repositorio");
-const meta = JSON.parse(await readFile(resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS), "utf8"));
-if (meta.project_id && meta.project_id !== PROJECT) throw new Error("ADC de otro proyecto");
-const credential = applicationDefault();
+let credential;
+if (options["firebase-cli-oauth"]) {
+  if (!process.env.FIREBASE_TOOLS_AUTH_MODULE) throw new Error("Falta el módulo local de autenticación Firebase CLI");
+  const cli = createRequire(import.meta.url)(resolve(process.env.FIREBASE_TOOLS_AUTH_MODULE));
+  const account = cli.getGlobalDefaultAccount();
+  if (!ALLOWED_EMAILS.includes(account?.user?.email) || !account.tokens?.refresh_token) throw new Error("La sesión CLI no corresponde a un administrador autorizado");
+  credential = { async getAccessToken() {
+    const token = await cli.getAccessToken(account.tokens.refresh_token, []);
+    if (!token?.access_token) throw new Error("Firebase CLI no devolvió acceso válido");
+    return { access_token: token.access_token, expires_in: 3600 };
+  } };
+} else {
+  if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) throw new Error("El ejecutor Admin SDK exige ADC legítimas configuradas fuera del repositorio");
+  const meta = JSON.parse(await readFile(resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS), "utf8"));
+  if (meta.project_id && meta.project_id !== PROJECT) throw new Error("ADC de otro proyecto");
+  credential = applicationDefault();
+}
 const app = initializeApp({ credential, projectId: PROJECT });
-const db = getFirestore(app);
+const db = options["firebase-cli-oauth"] ? null : getFirestore(app);
 const hash = (value) => createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const stamp = (snapshot) => snapshot.exists ? `${snapshot.updateTime.seconds}.${snapshot.updateTime.nanoseconds}` : null;
@@ -63,6 +80,7 @@ async function claimsAudit() {
   return accounts;
 }
 async function captureCollections() {
+  if (options["firebase-cli-oauth"]) return captureCollectionsRest();
   const services = (await db.collection("services").get()).docs.map(capture);
   const drafts = (await db.collection("serviceDrafts").get()).docs.map(capture);
   const paths = (await db.collection("servicePaths").get()).docs.map(capture);
@@ -70,6 +88,34 @@ async function captureCollections() {
   const parents = await db.collection("serviceHistory").listDocuments();
   for (const parent of parents) {
     for (const item of (await parent.collection("versions").get()).docs) history.push({ parentId: parent.id, ...capture(item) });
+  }
+  return { services, drafts, paths, history };
+}
+async function captureCollectionsRest() {
+  const token = await credential.getAccessToken();
+  const root = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+  const list = async (path) => {
+    const items = [];
+    let next = "";
+    do {
+      const url = `${root}/${path}?pageSize=100${next ? `&pageToken=${encodeURIComponent(next)}` : ""}`;
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(15000) });
+      if (!response.ok) throw new Error(`Lectura ${path}: HTTP ${response.status}`);
+      const body = await response.json();
+      items.push(...(body.documents || []).map((item) => ({
+        id: item.name.split("/").at(-1), exists: true, updateTime: firestoreUpdateStamp(item.updateTime),
+        data: Object.fromEntries(Object.entries(item.fields || {}).map(([key, value]) => [key, decodeFirestoreValue(value)]))
+      })));
+      next = body.nextPageToken || "";
+    } while (next);
+    return items;
+  };
+  const services = await list("services");
+  const drafts = await list("serviceDrafts");
+  const paths = await list("servicePaths");
+  const history = [];
+  for (const service of services) {
+    for (const item of await list(`serviceHistory/${service.id}/versions`)) history.push({ parentId: service.id, ...item });
   }
   return { services, drafts, paths, history };
 }
