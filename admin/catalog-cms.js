@@ -4,10 +4,19 @@ const categories = new Set(["roja", "blanca", "negra", "verde"]);
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function validateDraft(data) {
-  if (!data || !data.name?.trim() || !categories.has(data.category) || !slugPattern.test(data.slug || "")) throw new Error("Nombre, categoría o slug inválidos");
-  if (!data.descriptionShort?.trim() || !data.descriptionLong?.trim()) throw new Error("Completá las dos descripciones antes de publicar");
-  if (data.price !== null && (!Number.isFinite(data.price) || data.price < 0)) throw new Error("Precio inválido");
-  if (!Number.isFinite(data.order)) throw new Error("Orden inválido");
+  if (!data || !data.name?.trim() || data.name.length > 200 || !categories.has(data.category) || !slugPattern.test(data.slug || "")) throw new Error("Revisá el nombre y la dirección permanente del trabajo");
+  if (!data.descriptionShort?.trim() || !data.descriptionLong?.trim()) throw new Error("Completá la descripción del catálogo y la ficha antes de publicar");
+  if (data.descriptionShort.length > 4000 || data.descriptionLong.length > 12000) throw new Error("Una descripción supera el largo permitido");
+  if (data.price !== null && (!Number.isFinite(data.price) || data.price < 0)) throw new Error("Revisá el precio");
+  if (data.duration !== null && data.duration !== undefined && (!Number.isFinite(data.duration) || data.duration < 0 || data.duration > 365)) throw new Error("La duración debe estar entre 0 y 365 días");
+  if (!Number.isInteger(data.order) || data.order < 0 || data.order > 1000) throw new Error("No se pudo guardar el orden de este trabajo");
+  for (const field of ["intent", "benefits", "idealFor", "notFor", "tags", "images"]) {
+    const limit = field === "images" ? 10 : 20;
+    if (!Array.isArray(data[field]) || data[field].length > limit || data[field].some((value) => typeof value !== "string")) throw new Error(`Revisá la lista de ${field === "images" ? "imágenes" : "etiquetas o características"}`);
+  }
+  if (data.images.some((value) => { try { return new URL(value).protocol !== "https:"; } catch { return true; } })) throw new Error("Las imágenes necesitan una dirección HTTPS válida");
+  if (!data.seo || typeof data.seo.title !== "string" || !data.seo.title.trim() || data.seo.title.length > 120 || typeof data.seo.description !== "string" || data.seo.description.length > 300) throw new Error("Revisá cómo aparece este trabajo en buscadores");
+  if (typeof data.ctaText !== "string" || data.ctaText.length > 500) throw new Error("El mensaje de consulta es demasiado largo");
   return data;
 }
 
