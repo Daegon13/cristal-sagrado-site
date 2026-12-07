@@ -26,6 +26,7 @@ import {
   slugifyServiceName
 } from "./service-form-helpers.js";
 import { saveDraft, publishDraft, changePublication, reorderServices, restoreVersion, listHistory, loadDraft, discardDraft } from "./catalog-cms.js";
+import { setupAnalytics } from "./analytics-center.js";
 
 // [Bloque] Inicialización única de Firebase.
 const emulatorParam = new URLSearchParams(location.search).get("emulator");
@@ -38,6 +39,7 @@ if (emulatorMode) {
   connectAuthEmulator(auth, `http://${location.hostname}:${emulatorParam === "2" ? 19099 : 9099}`, { disableWarnings: true });
 }
 let sessionAdminVerified = false;
+const analytics = setupAnalytics(db, () => sessionAdminVerified && Boolean(auth.currentUser));
 let adminOperationBusy = false;
 async function runAdminAction(action) {
   if (adminOperationBusy) return;
@@ -120,9 +122,13 @@ function setActiveTab(tabId, selectedCategory = null) {
   tabLinks.forEach((link) => {
     const category = link.getAttribute("href")?.match(/cat=([a-z]+)/)?.[1];
     link.classList.toggle("active", link.dataset.tab === tabId && (category ? category === selectedCategory : tabId === "tab-home" || selectedCategory === null));
-    if (link.classList.contains("active")) link.setAttribute("aria-current", "page");
+    if (link.classList.contains("active")) {
+      link.setAttribute("aria-current", "page");
+      if (tabId === "tab-analytics") link.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
     else link.removeAttribute("aria-current");
   });
+  if (tabId === "tab-analytics" && sessionAdminVerified) analytics.load();
 }
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -248,6 +254,7 @@ function updateLoginButton() {
 }
 function showLocked(message = "", canRetry = false) {
   sessionAdminVerified = false;
+  analytics.clear();
   document.body.classList.add("auth-locked");
   if (authOverlay) authOverlay.hidden = false;
   if (authMsg) authMsg.textContent = message;
@@ -285,6 +292,7 @@ async function checkAdminSession(user) {
     document.body.classList.remove("auth-locked");
     sessionAdminVerified = true;
     await loadDashboard();
+    analytics.load("days7", true);
     if (checkId !== authCheckId || auth.currentUser?.uid !== user.uid) return;
     await loadServices();
     if (checkId !== authCheckId || auth.currentUser?.uid !== user.uid) return;
@@ -356,6 +364,7 @@ setInterval(async () => {
 }, 60_000);
 
 document.getElementById("dashboardWork")?.addEventListener("click", () => setActiveTab("tab-servicios"));
+document.getElementById("analyticsHomeOpen")?.addEventListener("click", () => setActiveTab("tab-analytics"));
 document.querySelectorAll("[data-dashboard-category]").forEach((button) => button.addEventListener("click", () => {
   CATEGORY = button.dataset.dashboardCategory;
   setServicesTitleIfPresent();
