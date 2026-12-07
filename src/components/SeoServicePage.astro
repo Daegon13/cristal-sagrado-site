@@ -23,6 +23,7 @@ const schema = { "@context": "https://schema.org", "@type": "BreadcrumbList", it
   <main class="wrap seo-page">
     <nav aria-label="Ruta de navegación" class="seo-breadcrumbs"><ol><li><a href={local("/")}>Inicio</a></li><li><a href={local(`/${category.href}`)}>{category.label}</a></li><li aria-current="page">{cleanName}</li></ol></nav>
     <header class="seo-page__intro"><span class="eyebrow">{category.label}</span><h1>{cleanName}</h1><p class="seo-lead">{service.descriptionShort}</p><WhatsAppCTA label="Consultar este trabajo por WhatsApp" className="serv-cta" ctaLocation="seo_service_page" serviceName={service.name} serviceSlug={service.slug} ctaText={service.ctaText} category={service.category} direct /></header>
+    {service.tags?.length > 0 && <ul class="serv-tags" aria-label="Etiquetas del trabajo">{service.tags.map((tag) => <li class="serv-intent-chip">{tag}</li>)}</ul>}
     {service.descriptionLong && <section class="seo-service-copy" aria-labelledby="que-es"><h2 id="que-es">Acerca de este trabajo</h2><p style="white-space: pre-line">{service.descriptionLong}</p></section>}
     {service.images?.[0] && <img src={service.images[0]} alt={service.name} loading="lazy" decoding="async" />}
     {service.images?.length > 1 && <div class="seo-service-gallery" aria-label="Imágenes adicionales del trabajo">{service.images.slice(1).map((url, index) => <img src={url} alt={`${cleanName}, imagen ${index + 2}`} loading="lazy" decoding="async" />)}</div>}
