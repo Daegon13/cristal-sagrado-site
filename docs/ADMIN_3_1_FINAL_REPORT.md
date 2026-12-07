@@ -1,41 +1,57 @@
-# Admin 3.1 — informe consolidado (7/12/2026)
+# Admin 3.1 — resultado local del 7/12/2026
 
-## Cambios
+**Estado: implementación local preparada; validación visual bloqueada.** No se declara `PASS_ADMIN_VISUAL_POLISH`, `PASS_ADMIN_RESPONSIVE` ni `READY_FOR_LUCIA_REVIEW` hasta disponer de capturas reales y revisión autenticada en navegador. No se hizo push, merge, despliegue, migración ni modificación de Firebase de producción.
 
-Se añadió una capa visual `admin/polish.css`: paleta bordó y dorado, superficies, tipografía, espacios, tarjetas, navegación, formularios, botones, foco, estados, editor y preview. El listado ahora prioriza nombre, precio y estado; «Más acciones» es un control compacto con nombre accesible. El editor muestra el nombre del trabajo, ubica precio y duración al principio y distingue visualmente guardar borrador de publicar. Se retiró el cierre inline duplicado del editor, que intentaba llamar `.close()` sobre una sección.
+## Correcciones realizadas
 
-Archivos de producto: `admin/index.html`, `admin/app.js`, `admin/polish.css`. Prueba: `scripts/qa-admin3-browser.mjs` elige 8080 o 18080 según el modo demo. `.gitattributes` fija LF para `src/data/generated/services.public.json`, porque su hash editorial se calcula por bytes. Se preservó el contenido comercial y la arquitectura CMS.
+- Se formatearon `styles.css`, `admin-styles-addon.css` y `polish.css`. Se retiró la regla móvil de imagen que forzaba 100 % de ancho y se corrigieron los selectores de inputs en las tres capas. La regla final `[hidden] { display: none !important; }` evita que los estilos de grid, flex y botones muestren controles ocultos.
+- La navegación marca un solo elemento activo: Inicio, Trabajos o la categoría elegida. Se añadieron iconos SVG locales para navegación, categorías, nuevo trabajo, editar, ver web, guardar, publicar y más opciones.
+- El dashboard muestra cifras con jerarquía e iconos, estado de sincronización destacado y accesos directos a las cuatro categorías. Las tarjetas muestran por separado estado del trabajo, estado de la web, borrador pendiente y destacado. La cuadrícula ocupa el ancho completo cuando falta imagen y alinea las acciones al pie.
+- Se mejoraron los controles de vista previa, el mensaje de carga y las notificaciones. Los menús secundarios cierran con Escape, clic fuera y al elegir una acción. Mientras se guarda o ejecuta una acción administrativa, los controles pertinentes quedan deshabilitados y un segundo envío se ignora.
+- No se cambió el contenido comercial ni el modelo de datos del catálogo.
 
-## Comparación y decisiones
+## Entorno aislado y URL de revisión
 
-Antes: tarjetas densas, «Más acciones» extendía la tarjeta, precio abajo, título genérico en editor, botón de borrador visualmente dominante y CSS con colores dispares. Después: tarjetas en grilla con menú flotante, precio destacado, título contextual, acciones diferenciadas y una capa de tokens coherente. La nueva hoja agrega CSS sin dependencia externa; se eligió para evitar modificar reglas antiguas en muchos puntos y conservar el flujo existente. Las seis imágenes de `docs/handoffs/admin-3.1/baseline/` documentan el estado anterior. **Faltan capturas sanitizadas del resultado autenticado**; no se afirma comparación visual validada con navegador.
+La URL funcional es **http://127.0.0.1:4323/admin/?emulator=2**. Abrirla en un navegador de esta máquina. La cuenta ficticia de Auth está en `.local/catalog-migration/dev-admin.json`; la contraseña no debe copiarse a capturas, logs ni mensajes. El servidor de vista previa de Astro en 4323 y los emuladores siguen activos para esta revisión. Auth escucha en `127.0.0.1:19099` y Firestore en `127.0.0.1:18080`, con proyecto `demo-cristal-catalog`.
 
-## Pruebas
+La URL de Astro dev en el puerto 4322 devuelve 404 para `/admin/` y no debe usarse para esta revisión. El build servido por `astro preview` sí devuelve el panel correctamente. La configuración local operativa está en `.local/admin31-project/firebase.json`, con una copia local de `firestore.rules` dentro del mismo directorio. El fallo `No emulators to start` se debió a que PowerShell separó `auth,firestore` cuando se pasó sin comillas. Tras usar `--only 'auth,firestore'`, Firebase CLI 14.20.0 detectó ambos emuladores; la configuración anterior en `.local/firebase-admin31.json` fallaba porque `../firestore.rules` quedaba fuera del directorio del proyecto. Se usó Java 17 del JBR de Android Studio; el Java predeterminado era 8.
+
+Para reiniciar los emuladores en PowerShell desde la raíz del repositorio:
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+npx --yes firebase-tools@14.20.0 emulators:start --only 'auth,firestore' --project demo-cristal-catalog --config .local/admin31-project/firebase.json
+```
+
+El build local se ejecutó con `GCLOUD_PROJECT=demo-cristal-catalog`, `FIRESTORE_EMULATOR_HOST=127.0.0.1:18080`, `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:19099`, `CATALOG_CMS_ENABLED=1` y `CATALOG_ADMIN_WRITES_ENABLED=1`. El snapshot versionado `src/data/generated/services.public.json` fue restaurado después del build; solo `dist/`, ignorado por Git, contiene el snapshot demo para la revisión.
+
+## Verificación ejecutada
 
 | Comprobación | Resultado |
 | --- | --- |
-| Node | 22.19.0 mediante `npx node@22.19.0` |
-| Suite general | 70/70 PASS con snapshot LF |
-| Causa de los dos fallos iniciales | `core.autocrlf=true` creó CRLF en Windows; el hash LF coincide con el esperado. Se fijó `eol=lf` sin cambiar texto ni hash. |
-| Sintaxis JS y `git diff --check` | PASS |
-| Build Astro aislado | PASS, 72 páginas. `FIRESTORE_EMULATOR_HOST=127.0.0.1:19999` forzó uso del snapshot versionado sin acceder a producción. |
-| Sitio generado | PASS: 52 fichas y 72 URLs únicas con `scripts/qa-built-seo.mjs`. |
-| Emulador y browser QA con escrituras | PENDIENTE. Firebase CLI 14.20.0 devolvió `No emulators to start` con configuración demo y `firebase.json`; no se realizaron escrituras de prueba. |
-| Capturas nuevas y revisión visual de anchos | PENDIENTE. La invocación automatizada de Chrome fue rechazada por la revisión automática de herramientas. |
+| `scripts/sync-admin.mjs` | Copió 9 archivos. Hash SHA-256 idéntico para `admin/polish.css`, `public/admin/polish.css`, `dist/admin/polish.css` y CSS servido por HTTP. |
+| Panel, CSS y manifiesto locales | HTTP 200 en 4323. El HTML enlaza `polish.css` y contiene el sprite SVG. Esto comprueba entrega HTTP, no aplicación visual en navegador. |
+| Suite general final con Node 22.19.0 | 70/70 PASS. |
+| Build aislado con Firestore demo | PASS: 72 páginas. |
+| `scripts/qa-built-seo.mjs` | PASS: 52 fichas de trabajo y 72 URL únicas. |
+| Sintaxis de `admin/app.js`, formateo CSS y `git diff --check` | PASS. Las advertencias de `core.autocrlf` no son errores de diff. |
+| Login, navegación, menú, editor, vista previa y operaciones CMS en navegador | **Bloqueado**: la política de herramientas rechazó el inicio de Chrome. No se ejecutó `scripts/qa-admin3-browser.mjs` ni se hicieron escrituras de prueba desde el navegador. |
+| Anchos 320, 390, 768, 1024 y 1440 px | **Pendiente de inspección real**. El CSS y el build no prueban ausencia de desborde ni calidad visual. |
 
-## Gates
+## Capturas antes y después
 
-| Gate | Estado |
-| --- | --- |
-| `PASS_ADMIN_VISUAL_POLISH` | PENDIENTE de inspección visual autenticada |
-| `PASS_ADMIN_RESPONSIVE` | PENDIENTE de 320/390/768/1024/1440 px en navegador |
-| `PASS_ADMIN_FUNCTIONAL_REGRESSION` | PARCIAL: 70 tests pasan; falta navegador y emulador |
-| `PASS_CMS_INTEGRITY` | PARCIAL: build y 52 fichas pasan; falta interacción aislada de borrador/publicación/historial/reordenamiento |
-| `READY_FOR_LUCIA_REVIEW` | PENDIENTE hasta cerrar los anteriores |
-| `PASS_LUCIA_ACCEPTANCE` | PENDIENTE de revisión personal |
+Las imágenes anteriores existentes son referencias históricas. No se generaron ni adjuntaron capturas posteriores de este código porque Chrome fue bloqueado por la política de herramientas. Para completar la comparación hay que capturar el panel autenticado en 4323, ocultando correo y contraseña, y verificar los cinco anchos pedidos.
 
-## Revisión local pendiente
+| Vista | Referencia anterior disponible | Captura posterior |
+| --- | --- | --- |
+| Dashboard | `docs/visual-qa/admin2-after-home-mobile.jpg` (histórica) | Pendiente |
+| Listado escritorio | `docs/visual-qa/cms-admin-desktop.jpg` (histórica) | Pendiente |
+| Listado móvil | `docs/handoffs/admin-3.1/baseline/list-mobile-390.jpg` | Pendiente |
+| Editor escritorio | `docs/handoffs/admin-3.1/baseline/editor-desktop-1440.jpg` | Pendiente |
+| Editor móvil | `docs/handoffs/admin-3.1/baseline/editor-mobile-390.jpg` | Pendiente |
+| Vista previa | `docs/handoffs/admin-3.1/baseline/preview-mobile-390.jpg` | Pendiente |
+| Menú de acciones | `docs/visual-qa/cms-admin-mobile-actions.jpg` (histórica) | Pendiente |
+| Inicio de sesión | `docs/handoffs/admin-3.1/baseline/auth-desktop-1440.png` y `auth-mobile-390.png` | Pendiente |
 
-Usar Node >=22.19, `npm ci` y la configuración demo de emuladores de `docs/handoffs/admin-3.1/TESTING.md`. Abrir `http://127.0.0.1:4322/admin/?emulator=2` con la cuenta ficticia creada por `scripts/create-dev-admin.mjs`. Revisar listado, editor, barra, preview, menú y estados en 320/390/768/1024/1440 px; ejecutar `scripts/qa-admin3-browser.mjs` en modo 2, ahora con puerto 18080 parametrizado. No usar credenciales ni Firestore productivos. Registrar las capturas sanitizadas y el resultado antes de aprobar gates o solicitar revisión de Lucía.
-
-No se hizo push, merge ni despliegue.
+Al revisar manualmente, comprobar las tarjetas con y sin imagen, alineación de acciones, chips de estado, `hidden`, navegación de un solo activo, preview, notificaciones, Escape, clic fuera, selección del menú y bloqueo de envíos repetidos. Solo una revisión con capturas reales puede cerrar los gates visuales y funcionales del navegador. No se usó producción como alternativa.

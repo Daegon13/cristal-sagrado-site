@@ -38,6 +38,14 @@ if (emulatorMode) {
   connectAuthEmulator(auth, `http://${location.hostname}:${emulatorParam === "2" ? 19099 : 9099}`, { disableWarnings: true });
 }
 let sessionAdminVerified = false;
+let adminOperationBusy = false;
+async function runAdminAction(action) {
+  if (adminOperationBusy) return;
+  adminOperationBusy = true;
+  updateCmsControls();
+  try { await action(); }
+  finally { adminOperationBusy = false; updateCmsControls(); }
+}
 function cmsWriteAvailable() {
   return sessionAdminVerified && Boolean(auth.currentUser) && (emulatorMode || (productionPage && publicManifest?.snapshotVersion === 2 && publicManifest?.cmsWritesEnabled === true));
 }
@@ -53,13 +61,13 @@ function updateCmsControls() {
   if (notice) notice.textContent = enabled ? "Podés guardar borradores y publicar cambios." : cmsUnavailableReason();
   for (const control of [btnNewService, formService?.querySelector('[type="submit"]'), btnPublishService, btnDiscardDraft]) {
     if (!control) continue;
-    control.disabled = !enabled;
+    control.disabled = !enabled || adminOperationBusy;
     control.title = enabled ? "" : cmsUnavailableReason();
   }
   const draftOption = serviceStatusFilter?.querySelector('option[value="draft"]');
   if (draftOption) { draftOption.disabled = !enabled; draftOption.title = enabled ? "" : cmsUnavailableReason(); }
   servicesList?.querySelectorAll("button[data-act]:not([data-act='edit'])").forEach((button) => {
-    button.disabled = !enabled;
+    button.disabled = !enabled || adminOperationBusy;
     button.title = enabled ? button.title : cmsUnavailableReason();
   });
 }
@@ -106,13 +114,24 @@ const serviceDiagnostics = document.getElementById("serviceDiagnostics");
 // 4) UTILIDADES DE UI
 // ===============================
 // [Bloque] Activación visual de tabs sin recargar.
-function setActiveTab(tabId) {
+function setActiveTab(tabId, selectedCategory = null) {
   if (!tabs?.length) return;
   tabs.forEach(t => t.classList.toggle("active", t.id === tabId));
   tabLinks.forEach((link) => {
     const category = link.getAttribute("href")?.match(/cat=([a-z]+)/)?.[1];
-    link.classList.toggle("active", link.dataset.tab === tabId && (!category || category === CATEGORY));
+    link.classList.toggle("active", link.dataset.tab === tabId && (category ? category === selectedCategory : tabId === "tab-home" || selectedCategory === null));
+    if (link.classList.contains("active")) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
   });
+}
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.classList.add("icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#icon-${name}`);
+  svg.append(use);
+  return svg;
 }
 
 // [Bloque] Helpers de formularios (mapeo por atributo name).
@@ -158,6 +177,7 @@ function notify(message, error = false) {
   if (!toast) return;
   toast.hidden = false;
   toast.classList.toggle("error", error);
+  toast.setAttribute("role", error ? "alert" : "status");
   toast.textContent = message;
   clearTimeout(notify.timer);
   notify.timer = setTimeout(() => { toast.hidden = true; }, 6500);
@@ -207,7 +227,7 @@ tabLinks.forEach(b => {
         loadServices();                // recarga lista filtrada
       }
       history.replaceState(null, "", `?cat=${CATEGORY}${emulatorMode ? `&emulator=${emulatorParam}` : ""}`); // sincroniza URL
-      setActiveTab("tab-servicios");   // enfoca el tab de servicios
+      setActiveTab("tab-servicios", CATEGORY);   // enfoca la categoría
       return;
     }
     // Comportamiento normal para tabs sin ?cat=
@@ -269,7 +289,7 @@ async function checkAdminSession(user) {
     await loadServices();
     if (checkId !== authCheckId || auth.currentUser?.uid !== user.uid) return;
     updateCmsControls();
-    if (new URLSearchParams(location.search).has("cat")) setActiveTab("tab-servicios");
+    if (new URLSearchParams(location.search).has("cat")) setActiveTab("tab-servicios", CATEGORY);
     const editId = new URLSearchParams(location.search).get("edit");
     if (editId) {
       const service = (serviceCache.get(CATEGORY) || []).find((item) => item.id === editId);
@@ -336,6 +356,15 @@ setInterval(async () => {
 }, 60_000);
 
 document.getElementById("dashboardWork")?.addEventListener("click", () => setActiveTab("tab-servicios"));
+document.querySelectorAll("[data-dashboard-category]").forEach((button) => button.addEventListener("click", () => {
+  CATEGORY = button.dataset.dashboardCategory;
+  setServicesTitleIfPresent();
+  loadServices();
+  const url = new URL(location.href);
+  url.searchParams.set("cat", CATEGORY);
+  history.replaceState(null, "", url);
+  setActiveTab("tab-servicios", CATEGORY);
+}));
 async function loadDashboard() {
   const summary = document.getElementById("dashboardSummary");
   const recent = document.getElementById("dashboardRecent");
@@ -357,21 +386,23 @@ async function loadDashboard() {
       ["Archivados o despublicados", archived.length],
       ...["roja", "blanca", "negra", "verde"].map((category) => [`Magia ${category}`, published.filter((item) => item.category === category).length])
     ];
-    summary.replaceChildren(...counts.map(([label, count]) => {
+    summary.replaceChildren(...counts.map(([label, count], index) => {
       const card = document.createElement("div"); card.className = "card dashboard-stat";
       const number = document.createElement("strong"); number.textContent = String(count);
       const name = document.createElement("span"); name.textContent = label;
-      card.append(number, name); return card;
+      card.append(icon(index < 3 ? "work" : ["red", "white", "black", "green"][index - 3]), number, name); return card;
     }));
     recent.replaceChildren(...services.filter((item) => item.updatedAt).sort((a,b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0,5).map((item) => {
       const li = document.createElement("li"); li.textContent = `${item.name} · ${new Date(item.updatedAt).toLocaleDateString("es-UY")}`; return li;
     }));
     const visibleIds = new Set(publicManifest?.activeIds || Object.keys(publicManifest?.versions || {}));
     const pending = publicManifest?.snapshotVersion === 2 ? services.filter((item) => item.status === "published" ? !visibleIds.has(item.id) || (publicManifest.versions?.[item.id] || 0) < (item.version || 0) : visibleIds.has(item.id)).length : null;
+    sync.dataset.state = pending === null ? "unknown" : pending ? "pending" : "synced";
     sync.textContent = pending === null ? "La web todavía muestra la versión anterior del catálogo." : pending ? `${pending} trabajo(s) con cambios publicados, esperando que se actualice la web. Última actualización comprobada: ${buildDate}.` : `Los cambios ya están visibles ${productionPage ? "para tus clientes" : "en esta revisión local"}. Última actualización comprobada: ${buildDate}.`;
     renderCachedServices();
     updateCmsControls();
   } catch (error) {
+    sync.dataset.state = "unknown";
     summary.textContent = "No se pudieron consultar las cifras reales.";
     recent.textContent = "Sin datos verificables.";
     sync.textContent = publicManifest ? `${productionPage ? "Última versión pública válida" : "Build local"}: ${new Date(publicManifest.builtAt).toLocaleString("es-UY")}. Estado actual sin verificar.` : "Estado de publicación no verificable.";
@@ -386,7 +417,8 @@ function renderServicesMessage(message, className = "muted") {
   if (!servicesList) return;
   servicesList.textContent = "";
   const li = document.createElement("li");
-  li.className = className;
+  li.className = `service-message ${className}`;
+  if (message.startsWith("Cargando")) li.setAttribute("aria-busy", "true");
   li.textContent = message;
   servicesList.appendChild(li);
 }
@@ -408,13 +440,19 @@ function createStaticServiceItemShell() {
   title.className = "item-title";
   const status = document.createElement("span");
   status.className = "muted item-status";
+  const webState = document.createElement("span");
+  webState.className = "item-web-state";
+  const draftState = document.createElement("span");
+  draftState.className = "item-draft-state";
+  const featuredState = document.createElement("span");
+  featuredState.className = "item-featured-state";
   const category = document.createElement("span");
   category.className = "muted item-category";
   const desc = document.createElement("p");
   desc.className = "item-desc";
   const meta = document.createElement("p");
   meta.className = "muted item-meta";
-  head.append(title, category, status);
+  head.append(title, category, status, webState, draftState, featuredState);
   main.append(head, desc, meta);
 
   const actions = document.createElement("div");
@@ -422,7 +460,10 @@ function createStaticServiceItemShell() {
   const more = document.createElement("details");
   more.className = "item-more";
   const summary = document.createElement("summary");
-  summary.textContent = "⋯";
+  summary.append(icon("more"));
+  summary.addEventListener("click", () => {
+    document.querySelectorAll(".item-more[open]").forEach((menu) => { if (menu !== more) menu.open = false; });
+  });
   summary.setAttribute("aria-label", "Más opciones del trabajo");
   summary.title = "Más opciones";
   more.appendChild(summary);
@@ -443,7 +484,8 @@ function createStaticServiceItemShell() {
   ].forEach(([act, text, titleText, className]) => {
     const button = document.createElement("button");
     button.dataset.act = act;
-    button.textContent = text;
+    if (act === "edit" || act === "publish") button.append(icon(act === "edit" ? "edit" : "publish"));
+    button.append(document.createTextNode(text));
     if (titleText) button.title = titleText;
     if (className) button.className = className;
     if (act === "edit") actions.appendChild(button);
@@ -453,7 +495,7 @@ function createStaticServiceItemShell() {
   const view = document.createElement("a");
   view.className = "btn btn--ghost";
   view.dataset.act = "view";
-  view.textContent = "Ver en mi web ↗";
+  view.append(icon("web"), document.createTextNode("Ver en mi web ↗"));
   actions.append(view, more);
 
   li.append(image, main, actions);
@@ -532,7 +574,7 @@ function renderCachedServices() {
       li.addEventListener("drop", (event) => {
         event.preventDefault();
         const from = event.dataTransfer.getData("text/plain");
-        if (from && from !== s.id) moveService(from, s.id);
+        if (from && from !== s.id) runAdminAction(() => moveService(from, s.id));
       });
 
       li.querySelector(".item-title").textContent = s.name ?? s.title ?? "";
@@ -546,22 +588,35 @@ function renderCachedServices() {
           ? (productionPage ? " · En la web" : " · En esta revisión local")
           : " · Esperando actualización"
         : visibleIds.has(s.id) ? " · Aún visible en la web" : " · Fuera de la web";
-      li.querySelector(".item-status").textContent = `${status}${webStatus} ${s.hasDraft ? "· Borrador pendiente" : ""} ${s.featured ? "· Destacado" : ""}`;
+      li.querySelector(".item-status").textContent = status;
+      const webBadge = li.querySelector(".item-web-state");
+      webBadge.textContent = webStatus.replace(/^\s*·\s*/, "");
+      webBadge.hidden = !webBadge.textContent;
+      webBadge.dataset.state = webStatus.includes("Esperando") || webStatus.includes("Aún") ? "pending" : "synced";
+      const draftBadge = li.querySelector(".item-draft-state");
+      draftBadge.textContent = s.hasDraft ? "Borrador pendiente" : "";
+      draftBadge.hidden = !s.hasDraft;
+      const featuredBadge = li.querySelector(".item-featured-state");
+      featuredBadge.textContent = s.featured ? "Destacado" : "";
+      featuredBadge.hidden = !s.featured;
       li.querySelector(".item-desc").textContent = s.descriptionShort ?? s.description ?? "";
       li.querySelector(".item-meta").textContent = `${s.price == null ? "Precio a consultar" : `$${s.price} UYU`}`;
       const view = li.querySelector('[data-act="view"]');
       view.hidden = !s.slug || !(publicManifest?.activeIds || Object.keys(publicManifest?.versions || {})).includes(s.id);
       if (!view.hidden) { view.href = `${location.pathname.replace(/admin\/?$/, "")}magia-${s.category}/${s.slug}/`; view.target = "_blank"; view.rel = "noopener"; }
       li.querySelector('[data-act="edit"]')?.addEventListener("click", () => openEditService(s));
-      li.querySelector('[data-act="publish"]')?.addEventListener("click", () => publishService(s.id));
-      li.querySelector('[data-act="history"]')?.addEventListener("click", () => showHistory(s.id));
-      li.querySelector('[data-act="discard"]')?.addEventListener("click", () => discardServiceDraft(s.id));
-      li.querySelector('[data-act="duplicate"]')?.addEventListener("click", () => duplicateService(s));
-      li.querySelector('[data-act="unpublish"]')?.addEventListener("click", () => unpublishService(s.id));
-      li.querySelector('[data-act="restore"]')?.addEventListener("click", () => republishService(s));
-      li.querySelector('[data-act="del"]') ?.addEventListener("click", () => archiveService(s.id));
-      li.querySelector('[data-act="up"]')  ?.addEventListener("click", () => reorderSwapWithinCategory(s.id, -1));
-      li.querySelector('[data-act="down"]')?.addEventListener("click", () => reorderSwapWithinCategory(s.id, +1));
+      const actions = {
+        publish: () => publishService(s.id), history: () => showHistory(s.id),
+        discard: () => discardServiceDraft(s.id), duplicate: () => duplicateService(s),
+        unpublish: () => unpublishService(s.id), restore: () => republishService(s),
+        del: () => archiveService(s.id), up: () => reorderSwapWithinCategory(s.id, -1),
+        down: () => reorderSwapWithinCategory(s.id, +1)
+      };
+      for (const [act, action] of Object.entries(actions)) li.querySelector(`[data-act="${act}"]`)?.addEventListener("click", () => {
+        li.querySelector(".item-more").open = false;
+        li.querySelector(".item-more summary")?.focus();
+        runAdminAction(action);
+      });
       for (const action of ["publish", "discard"]) li.querySelector(`[data-act="${action}"]`).hidden = !s.hasDraft;
       for (const action of ["unpublish", "del", "history"]) li.querySelector(`[data-act="${action}"]`).hidden = s.status === "draft" || (s.active === false && action !== "history");
       li.querySelector('[data-act="restore"]').hidden = s.status === "draft" || s.active !== false || s.hasDraft;
@@ -580,6 +635,18 @@ function renderCachedServices() {
 }
 serviceSearch?.addEventListener("input", renderCachedServices);
 serviceStatusFilter?.addEventListener("change", renderCachedServices);
+document.addEventListener("click", (event) => {
+  document.querySelectorAll(".item-more[open]").forEach((menu) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const menus = document.querySelectorAll(".item-more[open]");
+  if (!menus.length) return;
+  menus.forEach((menu) => { menu.open = false; menu.querySelector("summary")?.focus(); });
+  event.preventDefault();
+});
 
 // [Bloque] Nuevo servicio / Editar servicio (abre modal, precarga y setea category hidden).
 btnNewService?.addEventListener("click", () => openEditService(null));
@@ -634,7 +701,9 @@ async function openEditService(service, navigate = true) {
 // [Bloque] Guardar (create/update) siempre con categoría actual.
 formService?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!formService) return;
+  if (!formService || adminOperationBusy) return;
+  adminOperationBusy = true;
+  updateCmsControls();
 
   const id = formService.dataset.id || doc(collection(db, "services")).id;
   const existing = formService.dataset.createdAt ? { createdAt: formService.dataset.createdAt } : null;
@@ -650,7 +719,7 @@ formService?.addEventListener("submit", async (e) => {
   } catch (err) {
     console.error("Error guardando servicio:", err);
     notify(cmsErrorMessage(err), true);
-  }
+  } finally { adminOperationBusy = false; updateCmsControls(); }
 });
 
 async function publishService(id) {
@@ -664,8 +733,8 @@ async function publishService(id) {
     notify("Cambios publicados. Esperando que se actualice la web.");
   } catch (err) { notify(cmsErrorMessage(err), true); }
 }
-btnPublishService?.addEventListener("click", () => publishService(formService?.dataset.id));
-btnDiscardDraft?.addEventListener("click", () => discardServiceDraft(formService?.dataset.id));
+btnPublishService?.addEventListener("click", () => runAdminAction(() => publishService(formService?.dataset.id)));
+btnDiscardDraft?.addEventListener("click", () => runAdminAction(() => discardServiceDraft(formService?.dataset.id)));
 async function discardServiceDraft(id) {
   if (!id || !confirm("¿Descartar este borrador? Se perderán los cambios no publicados.")) return;
   try { requireCmsWrite(); await discardDraft(db, id); closeDialogSafe(serviceModal); await loadServices(true); }
