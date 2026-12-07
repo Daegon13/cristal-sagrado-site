@@ -122,6 +122,7 @@ export async function fetchSnapshot(id, range, { base, websiteId, apiKey, now = 
     fetchMetrics(range.current), fetchMetrics(range.previous), get("pageviews", range.current, { unit: id === "today" ? "hour" : "day" }),
     get("events/series", range.current, { unit: id === "today" ? "hour" : "day", limit: 1000 }),
   ]);
+  if (!Array.isArray(eventSeries) || eventSeries.length >= 1000) throw new Error("Serie de eventos incompleta o excesiva.");
   return makeSnapshot(id, range, buildPeriod(currentStats, currentMetrics), buildPeriod(previousStats, previousMetrics), series, eventSeries, now);
 }
 
