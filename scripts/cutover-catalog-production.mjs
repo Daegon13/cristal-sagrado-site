@@ -10,6 +10,7 @@ import { catalogDocuments, reconciliationPlan } from "../src/lib/catalog-migrati
 import { ALLOWED_EMAILS, firebaseConfig } from "../admin/config.js";
 import { decodeFirestoreValue } from "./sync-public-services.mjs";
 import { equal, firestoreUpdateStamp, matchesMigratedCatalog } from "./catalog-cutover-state.mjs";
+import { applyCatalogTransaction, rollbackCatalogTransaction } from "./catalog-cutover-transactions.mjs";
 
 const PROJECT = "casa-minndara";
 const ROOT = resolve(".local", "admin-3-cutover");
@@ -52,9 +53,7 @@ const app = initializeApp({ credential, projectId: PROJECT });
 const db = options["firebase-cli-oauth"] ? null : getFirestore(app);
 const hash = (value) => createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const stamp = (snapshot) => snapshot.exists ? `${snapshot.updateTime.seconds}.${snapshot.updateTime.nanoseconds}` : null;
-const capture = (snapshot) => ({ id: snapshot.id, exists: snapshot.exists, updateTime: stamp(snapshot), data: snapshot.exists ? plain(snapshot.data()) : null });
-const ref = (collection, id) => db.collection(collection).doc(id);
+const capture = (snapshot) => ({ id: snapshot.id, exists: snapshot.exists, updateTime: snapshot.exists ? `${snapshot.updateTime.seconds}.${snapshot.updateTime.nanoseconds}` : null, data: snapshot.exists ? plain(snapshot.data()) : null });
 
 async function rulesAudit() {
   const token = await credential.getAccessToken();
@@ -188,23 +187,7 @@ try {
       const backupPath = await savePrivate(`backup-${new Date().toISOString().replaceAll(":", "-")}-${randomUUID()}.json`, { project: PROJECT, planDigest: selected.digest, capturedAt: new Date().toISOString(), before: current });
       await savePrivate(`intent-${new Date().toISOString().replaceAll(":", "-")}-${randomUUID()}.json`, { project: PROJECT, planDigest: selected.digest, backupPath });
       console.log(`BACKUP_PRIVATE ${backupPath}`);
-      await db.runTransaction(async (tx) => {
-        const reads = [];
-        for (const item of selected.before.services) reads.push([ref("services", item.id), item]);
-        for (const { id, data } of selected.source) {
-          const pathId = `${data.category}_${data.slug}`;
-          reads.push([ref("servicePaths", pathId), selected.before.paths.find((item) => item.id === pathId) || { exists: false, updateTime: null }]);
-          reads.push([ref("serviceHistory", id).collection("versions").doc("1"), { exists: false, updateTime: null }]);
-        }
-        const snapshots = await Promise.all(reads.map(([document]) => tx.get(document)));
-        snapshots.forEach((snapshot, index) => { const expected = reads[index][1]; if (snapshot.exists !== expected.exists || stamp(snapshot) !== expected.updateTime) throw new Error(`Conflicto concurrente: ${snapshot.ref.path}`); });
-        for (const { id, data } of selected.source) {
-          const old = selected.before.services.find((item) => item.id === id);
-          tx.set(ref("services", id), data);
-          tx.set(ref("servicePaths", `${data.category}_${data.slug}`), { id });
-          tx.set(ref("serviceHistory", id).collection("versions").doc("1"), { content: data, legacy: old.data, actor: "migration", action: "migration", at: selected.createdAt });
-        }
-      });
+      await applyCatalogTransaction(db, selected);
       const after = await captureCollections();
       if (!matchesMigratedCatalog(after, selected.source, selected.before, selected.createdAt)) throw new Error("Paridad posterior incompleta; revisar antes de habilitar el CMS");
       const receipt = await savePrivate(`receipt-${new Date().toISOString().replaceAll(":", "-")}-${randomUUID()}.json`, { project: PROJECT, planDigest: selected.digest, backupPath, after });
@@ -216,19 +199,11 @@ try {
       if (receipt.project !== PROJECT || receipt.planDigest !== selected.digest) throw new Error("Recibo de otro plan");
       const backup = JSON.parse(await readFile(privatePath(receipt.backupPath), "utf8"));
       if (backup.project !== PROJECT || backup.planDigest !== selected.digest) throw new Error("Respaldo inválido");
+      if (!equal(backup.before, selected.before) || !matchesMigratedCatalog(receipt.after, selected.source, selected.before, selected.createdAt)) throw new Error("Recibo o respaldo no corresponde al corte inicial");
       if (!equal(current, receipt.after)) throw new Error("Hubo cambios posteriores; rollback automático detenido para no perder ediciones");
-      await db.runTransaction(async (tx) => {
-        const reads = [];
-        for (const item of receipt.after.services) reads.push([ref("services", item.id), item]);
-        for (const item of receipt.after.paths) reads.push([ref("servicePaths", item.id), item]);
-        for (const item of receipt.after.history) reads.push([ref("serviceHistory", item.parentId).collection("versions").doc(item.id), item]);
-        const snapshots = await Promise.all(reads.map(([document]) => tx.get(document)));
-        snapshots.forEach((snapshot, index) => { const expected = reads[index][1]; if (snapshot.exists !== expected.exists || stamp(snapshot) !== expected.updateTime) throw new Error(`Conflicto concurrente: ${snapshot.ref.path}`); });
-        const restore = (document, item) => item ? tx.set(document, item.data) : tx.delete(document);
-        for (const item of receipt.after.services) restore(ref("services", item.id), backup.before.services.find((entry) => entry.id === item.id));
-        for (const item of receipt.after.paths) if (!backup.before.paths.some((entry) => entry.id === item.id)) tx.delete(ref("servicePaths", item.id));
-        for (const item of receipt.after.history) if (!backup.before.history.some((entry) => entry.parentId === item.parentId && entry.id === item.id)) tx.delete(ref("serviceHistory", item.parentId).collection("versions").doc(item.id));
-      });
+      await rollbackCatalogTransaction(db, receipt, backup);
+      const restored = await captureCollections();
+      if (restored.services.length !== 52 || restored.drafts.length || restored.paths.length || restored.history.length || !backup.before.services.every((item) => equal(restored.services.find((entry) => entry.id === item.id)?.data, item.data))) throw new Error("Rollback incompleto; mantener CMS y escrituras apagados");
       console.log("ROLLBACK_COMPLETE: verificar 52 documentos, reglas y sitio antes de reactivar escrituras");
     }
   }
