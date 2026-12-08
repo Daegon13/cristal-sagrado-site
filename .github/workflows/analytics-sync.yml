@@ -2,7 +2,7 @@ name: Admin analytics snapshot
 
 on:
   schedule:
-    - cron: "17 */3 * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -40,4 +40,4 @@ jobs:
           ANALYTICS_WRITER_EMAIL: ${{ secrets.ANALYTICS_WRITER_EMAIL }}
           ANALYTICS_WRITER_PASSWORD: ${{ secrets.ANALYTICS_WRITER_PASSWORD }}
           DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || (inputs.dry_run && 'true' || 'false') }}
-          ANALYTICS_MIN_INTERVAL_MINUTES: ${{ vars.ANALYTICS_MIN_INTERVAL_MINUTES || '180' }}
+          ANALYTICS_MIN_INTERVAL_MINUTES: ${{ vars.ANALYTICS_MIN_INTERVAL_MINUTES || '360' }}

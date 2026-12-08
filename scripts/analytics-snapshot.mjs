@@ -182,7 +182,7 @@ async function main() {
     writer = await connectAnalyticsWriter();
   }
   try {
-    const interval = Number(process.env.ANALYTICS_MIN_INTERVAL_MINUTES || 180);
+    const interval = Number(process.env.ANALYTICS_MIN_INTERVAL_MINUTES || 360);
     if (!Number.isInteger(interval) || interval < 60 || interval > 1440) throw new Error("Intervalo de sincronización inválido.");
     if (writer && process.env.GITHUB_EVENT_NAME === "schedule") {
       const previous = await writer.readStatus();
