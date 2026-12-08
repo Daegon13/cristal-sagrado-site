@@ -91,6 +91,19 @@ export function validateSnapshot(value) {
   if (Object.keys(value.totals || {}).length !== 4 || !Array.isArray(value.series) || value.series.length > 100 || JSON.stringify(value).length > 200_000) throw new Error("Snapshot incompleto o demasiado grande.");
   for (const key of ["events", "comparison"]) if (!value[key] || typeof value[key] !== "object") throw new Error("Snapshot incompleto.");
   for (const count of Object.values(value.events)) if (!validCount(count)) throw new Error("Evento inválido.");
+  for (const key of ["visitors", "visits", "pageviews", "whatsappClicks"]) {
+    const item = value.comparison[key];
+    if (!item || !validCount(item.current) || !validCount(item.previous)
+      || item.difference !== item.current - item.previous
+      || (item.percent !== null && !Number.isFinite(item.percent))) throw new Error("Comparación inválida.");
+  }
+  for (const point of value.series) {
+    if (typeof point.date !== "string" || point.date.length > 32) throw new Error("Punto temporal inválido.");
+    for (const key of ["pageviews", "visits", "visitors"]) {
+      if (point[key] !== null && !validCount(point[key])) throw new Error("Punto temporal inválido.");
+    }
+    if (!validCount(point.events) || !validCount(point.whatsappClicks)) throw new Error("Punto temporal inválido.");
+  }
   for (const key of ["sources", "pages", "devices", "campaigns", "campaignLeads"]) {
     if (!Array.isArray(value[key]) || value[key].length > 100) throw new Error("Lista inválida.");
     for (const item of value[key]) if (typeof item.name !== "string" || item.name.length > 120 || !validCount(item.count)) throw new Error("Fila inválida.");
@@ -127,48 +140,71 @@ export async function fetchSnapshot(id, range, { base, websiteId, apiKey, now = 
   return makeSnapshot(id, range, buildPeriod(currentStats, currentMetrics), buildPeriod(previousStats, { events: previousEvents }), series, eventSeries, now);
 }
 
-export async function syncSnapshots({ db, base, websiteId, apiKey, now = new Date(), dryRun = true, fetchImpl = fetch }) {
+export async function syncSnapshots({ writer, base, websiteId, apiKey, now = new Date(), dryRun = true, fetchImpl = fetch }) {
   const results = [];
   for (const [id, range] of Object.entries(snapshotRanges(now))) {
     const snapshot = await fetchSnapshot(id, range, { base, websiteId, apiKey, now, fetchImpl });
     if (!dryRun) {
-      if (!db) throw new Error("Firestore no está configurado.");
-      await db.collection("analyticsSnapshots").doc(id).set(snapshot);
+      if (!writer) throw new Error("Firestore no está configurado.");
+      await writer.writeSnapshot(id, snapshot);
     }
     results.push({ period: id, generatedAt: snapshot.generatedAt, visitors: snapshot.totals.visitors });
   }
   return results;
 }
 
+export function measureApiCalls(fetchImpl = fetch) {
+  const usage = { requests: 0, responseBytes: 0, errors: 0, sizesComplete: true };
+  const measuredFetch = async (...args) => {
+    usage.requests++;
+    let response;
+    try { response = await fetchImpl(...args); }
+    catch (error) { usage.errors++; throw error; }
+    if (!response.ok) usage.errors++;
+    if (typeof response.clone === "function") {
+      try { usage.responseBytes += (await response.clone().arrayBuffer()).byteLength; }
+      catch { usage.sizesComplete = false; }
+    } else {
+      usage.sizesComplete = false;
+    }
+    return response;
+  };
+  return { usage, measuredFetch };
+}
+
 async function main() {
   const dryRun = process.env.DRY_RUN !== "false";
-  let db;
+  const { usage, measuredFetch } = measureApiCalls();
+  const startedAt = Date.now();
+  let writer;
   if (!dryRun) {
-    const { initializeApp, applicationDefault } = await import("firebase-admin/app");
-    const { getFirestore } = await import("firebase-admin/firestore");
-    initializeApp({ credential: applicationDefault(), projectId: process.env.FIREBASE_PROJECT_ID });
-    db = getFirestore();
+    const { connectAnalyticsWriter } = await import("./analytics-firestore-writer.mjs");
+    writer = await connectAnalyticsWriter();
   }
-  const statusRef = db?.collection("analyticsSnapshots").doc("_status");
-  const interval = Number(process.env.ANALYTICS_MIN_INTERVAL_MINUTES || 180);
-  if (!Number.isInteger(interval) || interval < 60 || interval > 1440) throw new Error("Intervalo de sincronización inválido.");
-  if (statusRef && process.env.GITHUB_EVENT_NAME === "schedule") {
-    const previous = await statusRef.get();
-    if (Date.now() - Date.parse(previous.data()?.lastSuccessAt || "") < interval * 60_000) {
-      console.log("La última sincronización sigue vigente; se omite esta ejecución.");
-      return;
-    }
-  }
-  if (statusRef) await statusRef.set({ state: "updating", intervalMinutes: interval, lastAttemptAt: new Date().toISOString() }, { merge: true });
-  let results;
   try {
-    results = await syncSnapshots({ db, base: process.env.UMAMI_API_BASE, websiteId: process.env.PUBLIC_UMAMI_WEBSITE_ID, apiKey: process.env.UMAMI_API_KEY, dryRun });
-    if (statusRef) await statusRef.set({ state: "available", lastAttemptAt: new Date().toISOString(), lastSuccessAt: new Date().toISOString() }, { merge: true });
-  } catch (error) {
-    if (statusRef) await statusRef.set({ state: "error", lastAttemptAt: new Date().toISOString() }, { merge: true });
-    throw error;
+    const interval = Number(process.env.ANALYTICS_MIN_INTERVAL_MINUTES || 180);
+    if (!Number.isInteger(interval) || interval < 60 || interval > 1440) throw new Error("Intervalo de sincronización inválido.");
+    if (writer && process.env.GITHUB_EVENT_NAME === "schedule") {
+      const previous = await writer.readStatus();
+      if (Date.now() - Date.parse(previous?.lastSuccessAt || "") < interval * 60_000) {
+        console.log("La última sincronización sigue vigente; se omite esta ejecución.");
+        return;
+      }
+    }
+    if (writer) await writer.writeStatus({ state: "updating", intervalMinutes: interval, lastAttemptAt: new Date().toISOString() });
+    let results;
+    try {
+      results = await syncSnapshots({ writer, base: process.env.UMAMI_API_BASE, websiteId: process.env.PUBLIC_UMAMI_WEBSITE_ID, apiKey: process.env.UMAMI_API_KEY, dryRun, fetchImpl: measuredFetch });
+      if (writer) await writer.writeStatus({ state: "available", lastAttemptAt: new Date().toISOString(), lastSuccessAt: new Date().toISOString() });
+    } catch (error) {
+      if (writer) await writer.writeStatus({ state: "error", lastAttemptAt: new Date().toISOString() });
+      throw error;
+    }
+    for (const result of results) console.log(`${result.period}: snapshot ${dryRun ? "validado" : "guardado"}; última consulta ${result.generatedAt}`);
+  } finally {
+    console.log(`Umami: ${usage.requests} solicitudes, ${usage.errors} errores HTTP/red, ${usage.sizesComplete ? usage.responseBytes + " bytes de respuesta" : "tamaño de respuesta parcial"}, ${Date.now() - startedAt} ms de ejecución.`);
+    if (writer) await writer.close();
   }
-  for (const result of results) console.log(`${result.period}: snapshot ${dryRun ? "validado" : "guardado"}; última consulta ${result.generatedAt}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

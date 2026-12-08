@@ -4,6 +4,67 @@ service cloud.firestore {
     function admin() {
       return request.auth != null && request.auth.token.admin == true;
     }
+    function analyticsWriter() {
+      return request.auth != null
+        && request.auth.uid == 'analytics-sync-7e87c55a2d4ee217dc3c0e27'
+        && request.auth.token.get('analyticsWriter', false) == true
+        && request.auth.token.get('admin', false) == false;
+    }
+    function analyticsDate(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$');
+    }
+    function analyticsCount(value) {
+      return value is int && value >= 0 && value <= 1000000000;
+    }
+    function analyticsTotals(value) {
+      return value is map && value.keys().hasAll(['visitors', 'visits', 'pageviews', 'whatsappClicks'])
+        && value.keys().size() == 4
+        && analyticsCount(value.visitors) && analyticsCount(value.visits)
+        && analyticsCount(value.pageviews) && analyticsCount(value.whatsappClicks);
+    }
+    function analyticsSnapshot(period) {
+      let d = request.resource.data;
+      return d.keys().hasAll([
+        'schemaVersion', 'period', 'timezone', 'startAt', 'endAt',
+        'previousStartAt', 'previousEndAt', 'generatedAt', 'lastSuccessAt',
+        'status', 'totals', 'comparison', 'events', 'segmentedEvents',
+        'comparableEventRoutes', 'series', 'sources', 'sourceDenominator',
+        'pages', 'devices', 'campaigns', 'campaignLeads', 'unavailable'
+      ])
+      && d.keys().size() == 23
+      && d.schemaVersion == 1 && d.period == period
+      && d.timezone == 'America/Montevideo' && d.status == 'available'
+      && analyticsDate(d.startAt) && analyticsDate(d.endAt)
+      && analyticsDate(d.previousStartAt) && analyticsDate(d.previousEndAt)
+      && analyticsDate(d.generatedAt) && d.lastSuccessAt == d.generatedAt
+      && analyticsTotals(d.totals)
+      && d.comparison is map && d.comparison.keys().hasAll(['visitors', 'visits', 'pageviews', 'whatsappClicks'])
+      && d.comparison.keys().size() == 4
+      && d.events is map && d.events.keys().hasOnly([
+        'wa_open', 'wa_cancel', 'wa_validation_error', 'wa_case_valid',
+        'wa_outbound', 'wa_direct_outbound', 'wa_guided_outbound',
+        'form_submit', 'service_detail', 'service_wa'
+      ])
+      && d.segmentedEvents is bool && d.comparableEventRoutes is bool
+      && d.series is list && d.series.size() <= 100
+      && d.sources is list && d.sources.size() <= 10
+      && d.sourceDenominator is string && d.sourceDenominator.size() <= 120
+      && d.pages is list && d.pages.size() <= 30
+      && d.devices is list && d.devices.size() <= 30
+      && d.campaigns is list && d.campaigns.size() <= 30
+      && d.campaignLeads is list && d.campaignLeads.size() <= 30
+      && d.unavailable is list && d.unavailable.size() <= 10;
+    }
+    function analyticsStatus() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['state', 'intervalMinutes', 'lastAttemptAt', 'lastSuccessAt'])
+        && d.keys().hasAll(['state', 'intervalMinutes', 'lastAttemptAt'])
+        && d.state in ['updating', 'available', 'error']
+        && d.intervalMinutes is int && d.intervalMinutes >= 60 && d.intervalMinutes <= 1440
+        && analyticsDate(d.lastAttemptAt)
+        && (!d.keys().hasAny(['lastSuccessAt']) || analyticsDate(d.lastSuccessAt));
+    }
     function validService() {
       let d = request.resource.data;
       return d.keys().hasOnly([
@@ -75,8 +136,12 @@ service cloud.firestore {
       allow write: if admin();
     }
     match /analyticsSnapshots/{period} {
-      allow get: if admin() && period in ['today', 'days7', 'days30', '_status'];
-      allow list, create, update, delete: if false;
+      allow get: if (admin() && period in ['today', 'days7', 'days30', '_status'])
+        || (period == '_status' && analyticsWriter());
+      allow list, delete: if false;
+      allow create, update: if analyticsWriter()
+        && (period == '_status' ? analyticsStatus()
+          : period in ['today', 'days7', 'days30'] && analyticsSnapshot(period));
     }
   }
 }

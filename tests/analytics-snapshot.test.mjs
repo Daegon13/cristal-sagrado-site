@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPeriod } from "../scripts/weekly-analytics-report.mjs";
-import { fetchSnapshot, makeSnapshot, snapshotRanges, syncSnapshots, validateSnapshot } from "../scripts/analytics-snapshot.mjs";
+import { fetchSnapshot, makeSnapshot, measureApiCalls, snapshotRanges, syncSnapshots, validateSnapshot } from "../scripts/analytics-snapshot.mjs";
 
 const now = new Date("2026-12-07T15:00:00.000Z");
 const ranges = snapshotRanges(now);
 const stats = (visitors = 9) => buildPeriod({ visitors, visits: 12, pageviews: 18 }, { events: [{ x: "wa_outbound", y: 3 }, { x: "wa_direct_outbound", y: 2 }], referrers: [{ x: "instagram.com", y: 4 }], pages: [{ x: "/tarot/?email=private", y: 6 }] });
 const series = { pageviews: [{ x: "2026-12-07", y: 18 }], sessions: [{ x: "2026-12-07", y: 12 }] };
+
+test("dry-run usage meter counts HTTP attempts and response bytes without logging data", async () => {
+  const { usage, measuredFetch } = measureApiCalls(async () => new Response('{"visitors":2}', { status: 200 }));
+  await measuredFetch("https://umami.example/api/stats");
+  assert.deepEqual(usage, { requests: 1, responseBytes: 14, errors: 0, sizesComplete: true });
+});
 
 test("Montevideo periods compare the same elapsed time, including partial today", () => {
   assert.equal(new Date(ranges.today.current.start).toISOString(), "2026-12-07T03:00:00.000Z");
@@ -25,6 +31,8 @@ test("snapshot uses interval unique visitors, never sums series; no private URL 
   assert.equal(snapshot.sourceDenominator.includes("vistas"), true);
   assert.equal(JSON.stringify(snapshot).includes("email=private"), false);
   assert.throws(() => validateSnapshot({ ...snapshot, totals: { visitors: -1 } }), /inválido/);
+  assert.throws(() => validateSnapshot({ ...snapshot, comparison: { ...snapshot.comparison, visitors: { ...snapshot.comparison.visitors, difference: 99 } } }), /inválida/);
+  assert.throws(() => validateSnapshot({ ...snapshot, series: [{ ...snapshot.series[0], events: -1 }] }), /inválido/);
 });
 
 test("401 stops before fan-out and a failed sync retains the last valid document", async () => {
@@ -33,7 +41,7 @@ test("401 stops before fan-out and a failed sync retains the last valid document
   await assert.rejects(fetchSnapshot("today", ranges.today, { base: "https://umami.example/api", websiteId: "site", apiKey: "fake", now, fetchImpl: denied }), /401/);
   assert.equal(calls, 1);
   const writes = [];
-  await assert.rejects(syncSnapshots({ db: { collection: () => ({ doc: () => ({ set: (value) => writes.push(value) }) }) }, base: "https://umami.example/api", websiteId: "site", apiKey: "fake", now, dryRun: false, fetchImpl: denied }), /401/);
+  await assert.rejects(syncSnapshots({ writer: { writeSnapshot: (id, value) => writes.push({ id, value }) }, base: "https://umami.example/api", websiteId: "site", apiKey: "fake", now, dryRun: false, fetchImpl: denied }), /401/);
   assert.equal(writes.length, 0);
 });
 
@@ -52,8 +60,8 @@ test("valid API mock reads totals for both intervals and writes stable document 
     }
     return { ok: true, json: async () => [] };
   };
-  const db = { collection: (name) => { assert.equal(name, "analyticsSnapshots"); return { doc: (id) => ({ set: (snapshot) => writes.push({ id, snapshot }) }) }; } };
-  await syncSnapshots({ db, base: "https://umami.example/api", websiteId: "site", apiKey: "fake", now, dryRun: false, fetchImpl });
+  const writer = { writeSnapshot: (id, snapshot) => writes.push({ id, snapshot }) };
+  await syncSnapshots({ writer, base: "https://umami.example/api", websiteId: "site", apiKey: "fake", now, dryRun: false, fetchImpl });
   assert.deepEqual(writes.map(({ id }) => id), ["today", "days7", "days30"]);
   assert.equal(writes[2].snapshot.totals.visitors, 7);
   assert.equal(writes[1].snapshot.comparison.whatsappClicks.current, 5);
