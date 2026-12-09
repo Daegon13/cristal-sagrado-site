@@ -140,7 +140,7 @@ export async function fetchSnapshot(id, range, { base, websiteId, apiKey, now = 
   return makeSnapshot(id, range, buildPeriod(currentStats, currentMetrics), buildPeriod(previousStats, { events: previousEvents }), series, eventSeries, now);
 }
 
-export async function syncSnapshots({ writer, base, websiteId, apiKey, now = new Date(), dryRun = true, fetchImpl = fetch }) {
+export async function syncSnapshots({ writer, base, websiteId, apiKey, now = new Date(), dryRun = true, fetchImpl = fetch, includeSnapshots = false }) {
   const results = [];
   for (const [id, range] of Object.entries(snapshotRanges(now))) {
     const snapshot = await fetchSnapshot(id, range, { base, websiteId, apiKey, now, fetchImpl });
@@ -148,7 +148,7 @@ export async function syncSnapshots({ writer, base, websiteId, apiKey, now = new
       if (!writer) throw new Error("Firestore no está configurado.");
       await writer.writeSnapshot(id, snapshot);
     }
-    results.push({ period: id, generatedAt: snapshot.generatedAt, visitors: snapshot.totals.visitors });
+    results.push({ period: id, generatedAt: snapshot.generatedAt, visitors: snapshot.totals.visitors, ...(includeSnapshots ? { snapshot } : {}) });
   }
   return results;
 }
@@ -170,6 +170,14 @@ export function measureApiCalls(fetchImpl = fetch) {
     return response;
   };
   return { usage, measuredFetch };
+}
+
+export function formatPrivateDiagnostics(results) {
+  return results.map(({ period, snapshot }) => {
+    const totals = snapshot.totals;
+    const waOutbound = snapshot.events.wa_outbound ?? 0;
+    return `${period}: inicio=${snapshot.startAt}; fin=${snapshot.endAt}; visitantes=${totals.visitors}; sesiones=${totals.visits}; páginas_vistas=${totals.pageviews}; wa_outbound=${waOutbound}; puntos_serie=${snapshot.series.length}`;
+  });
 }
 
 async function main() {
@@ -194,13 +202,18 @@ async function main() {
     if (writer) await writer.writeStatus({ state: "updating", intervalMinutes: interval, lastAttemptAt: new Date().toISOString() });
     let results;
     try {
-      results = await syncSnapshots({ writer, base: process.env.UMAMI_API_BASE, websiteId: process.env.PUBLIC_UMAMI_WEBSITE_ID, apiKey: process.env.UMAMI_API_KEY, dryRun, fetchImpl: measuredFetch });
+      results = await syncSnapshots({ writer, base: process.env.UMAMI_API_BASE, websiteId: process.env.PUBLIC_UMAMI_WEBSITE_ID, apiKey: process.env.UMAMI_API_KEY, now: new Date(), dryRun, fetchImpl: measuredFetch, includeSnapshots: process.argv.includes("--private-diagnostics") });
       if (writer) await writer.writeStatus({ state: "available", lastAttemptAt: new Date().toISOString(), lastSuccessAt: new Date().toISOString() });
     } catch (error) {
       if (writer) await writer.writeStatus({ state: "error", lastAttemptAt: new Date().toISOString() });
       throw error;
     }
-    for (const result of results) console.log(`${result.period}: snapshot ${dryRun ? "validado" : "guardado"}; última consulta ${result.generatedAt}`);
+    if (process.argv.includes("--private-diagnostics")) {
+      if (!dryRun) throw new Error("El diagnóstico detallado solo está permitido en modo seco.");
+      for (const line of formatPrivateDiagnostics(results)) console.log(line);
+    } else {
+      for (const result of results) console.log(`${result.period}: snapshot ${dryRun ? "validado" : "guardado"}; última consulta ${result.generatedAt}`);
+    }
   } finally {
     console.log(`Umami: ${usage.requests} solicitudes, ${usage.errors} errores HTTP/red, ${usage.sizesComplete ? usage.responseBytes + " bytes de respuesta" : "tamaño de respuesta parcial"}, ${Date.now() - startedAt} ms de ejecución.`);
     if (writer) await writer.close();

@@ -28,7 +28,7 @@ try {
 
   Set-Location $repoRoot
   Write-Host "Ejecutando Admin 4.0 en modo seco. No se inicia Firebase ni se escriben snapshots."
-  $output = & $node "scripts/analytics-snapshot.mjs" 2>&1
+  $output = & $node "scripts/analytics-snapshot.mjs" --private-diagnostics 2>&1
   $exitCode = $LASTEXITCODE
   $output | ForEach-Object { Write-Host $_ }
   if ($exitCode -ne 0) { throw "La ejecución seca terminó con código $exitCode." }

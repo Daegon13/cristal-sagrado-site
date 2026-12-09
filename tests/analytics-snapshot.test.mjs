@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPeriod } from "../scripts/weekly-analytics-report.mjs";
-import { fetchSnapshot, makeSnapshot, measureApiCalls, snapshotRanges, syncSnapshots, validateSnapshot } from "../scripts/analytics-snapshot.mjs";
+import { fetchSnapshot, formatPrivateDiagnostics, makeSnapshot, measureApiCalls, snapshotRanges, syncSnapshots, validateSnapshot } from "../scripts/analytics-snapshot.mjs";
 
 const now = new Date("2026-12-07T15:00:00.000Z");
 const ranges = snapshotRanges(now);
@@ -12,6 +12,17 @@ test("dry-run usage meter counts HTTP attempts and response bytes without loggin
   const { usage, measuredFetch } = measureApiCalls(async () => new Response('{"visitors":2}', { status: 200 }));
   await measuredFetch("https://umami.example/api/stats");
   assert.deepEqual(usage, { requests: 1, responseBytes: 14, errors: 0, sizesComplete: true });
+});
+
+test("private diagnostics format exact ranges and snapshot metrics without extra API calls", () => {
+  const snapshot = makeSnapshot("today", ranges.today, stats(12), stats(0), {
+    pageviews: [{ x: "2026-12-08T10:00:00.000Z", y: 20 }],
+    sessions: [{ x: "2026-12-08T10:00:00.000Z", y: 18 }],
+  }, [{ t: "2026-12-08T10:00:00.000Z", x: "wa_outbound", y: 4 }], now);
+  const lines = formatPrivateDiagnostics([{ period: "today", snapshot }]);
+  assert.match(lines[0], new RegExp(`inicio=${snapshot.startAt}`));
+  assert.match(lines[0], new RegExp(`fin=${snapshot.endAt}`));
+  assert.match(lines[0], /visitantes=12; sesiones=12; páginas_vistas=18; wa_outbound=3; puntos_serie=1/);
 });
 
 test("Montevideo periods compare the same elapsed time, including partial today", () => {
