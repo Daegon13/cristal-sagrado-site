@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="admin-styles-addon.css">
   <link rel="stylesheet" href="polish.css">
+  <link rel="stylesheet" href="analytics-center.css">
 
 
 
@@ -31,6 +32,7 @@
     <symbol id="icon-save" viewBox="0 0 24 24"><path d="M4 3h14l3 3v15H3V3zM7 3v6h10V3M7 21v-8h10v8"/></symbol>
     <symbol id="icon-publish" viewBox="0 0 24 24"><path d="M12 17V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
     <symbol id="icon-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="icon-chart" viewBox="0 0 24 24"><path d="M3 20h18M5 16l5-5 4 3 5-8M19 6v5M19 6h-5"/></symbol>
   </svg>
   <!--
     BLOQUE: Encabezado del panel
@@ -53,10 +55,12 @@
       <nav>
   <button class="tablink active" data-tab="tab-home" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Inicio</button>
   <button class="tablink" data-tab="tab-servicios" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-work"/></svg>Trabajos</button>
+  <span class="sidebar-label">Categorías</span>
     <a class="tablink" data-tab="tab-servicios" href="?cat=roja"><svg class="icon" aria-hidden="true"><use href="#icon-red"/></svg>Magia roja</a>
     <a class="tablink" data-tab="tab-servicios" href="?cat=blanca"><svg class="icon" aria-hidden="true"><use href="#icon-white"/></svg>Magia blanca</a>
     <a class="tablink" data-tab="tab-servicios" href="?cat=negra"><svg class="icon" aria-hidden="true"><use href="#icon-black"/></svg>Magia negra</a>
     <a class="tablink" data-tab="tab-servicios" href="?cat=verde"><svg class="icon" aria-hidden="true"><use href="#icon-green"/></svg>Magia verde</a>
+  <button class="tablink" data-tab="tab-analytics" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-chart"/></svg>Estadísticas web</button>
     </nav>
 
     </aside>
@@ -68,6 +72,7 @@
         <a class="btn btn--ghost" href="/" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#icon-web"/></svg>Abrir mi web</a>
         <p id="dashboardSync" class="card" aria-live="polite">Comprobando estado de la web…</p>
         <div id="dashboardSummary" class="dashboard-grid" aria-live="polite"></div>
+        <section class="card analytics-home"><h3>Estadísticas web</h3><p id="analyticsHomeSummary" aria-live="polite">Consultando resumen…</p><button id="analyticsHomeOpen" class="btn btn--ghost" type="button">Ver estadísticas</button></section>
         <section class="card"><h3>Últimas modificaciones</h3><ul id="dashboardRecent" class="dashboard-recent"></ul></section>
         <div class="dashboard-shortcuts" aria-label="Accesos a categorías">
           <button type="button" data-dashboard-category="roja"><svg class="icon" aria-hidden="true"><use href="#icon-red"/></svg>Magia roja</button>
@@ -76,6 +81,25 @@
           <button type="button" data-dashboard-category="verde"><svg class="icon" aria-hidden="true"><use href="#icon-green"/></svg>Magia verde</button>
         </div>
         <button id="dashboardWork" type="button" class="btn"><svg class="icon" aria-hidden="true"><use href="#icon-work"/></svg>Ver trabajos</button>
+      </section>
+      <section id="tab-analytics" class="tab" aria-labelledby="analyticsTitle">
+        <div class="tabhead"><div><h2 id="analyticsTitle">Estadísticas web</h2><p class="muted">Tráfico y actividad de tu página, en horario de Montevideo.</p></div></div>
+        <div class="analytics-controls">
+          <label>Período <select id="analyticsPeriod"><option value="today">Hoy</option><option value="days7" selected>Últimos 7 días</option><option value="days30">Últimos 30 días</option></select></label>
+          <button id="analyticsRefresh" class="btn btn--ghost" type="button">Actualizar</button>
+        </div>
+        <p id="analyticsStatus" class="card" role="status" aria-live="polite">Abrí esta sección para consultar las estadísticas.</p>
+        <div id="analyticsContent" hidden>
+          <div id="analyticsMetrics" class="analytics-metrics"></div>
+          <section class="card analytics-panel"><div class="analytics-panel-head"><h3>Evolución</h3><label>Ver <select id="analyticsChartMetric"><option value="pageviews">Páginas vistas</option><option value="visits">Visitas</option><option value="events">Eventos</option><option value="whatsappClicks">Clics hacia WhatsApp</option></select></label></div><div id="analyticsChart" class="analytics-chart" role="img"></div><p id="analyticsSelectedPoint" class="muted" aria-live="polite">Seleccioná una barra para ver su valor.</p><div id="analyticsChartText" class="analytics-chart-text"></div><p class="muted">Visitantes únicos por día: No disponible. Eventos: acciones registradas, no personas únicas.</p></section>
+          <div class="analytics-sections">
+            <section class="card analytics-panel"><h3>Fuentes de tráfico</h3><p class="muted">Recuento de vistas con origen conocido. Una misma persona puede aportar varias vistas.</p><div id="analyticsSources"></div></section>
+            <section class="card analytics-panel"><h3>Páginas más visitadas</h3><div id="analyticsPages"></div></section>
+            <section class="card analytics-panel"><h3>Actividad de consultas</h3><div id="analyticsEvents"></div><p class="muted">Los clics hacia WhatsApp indican intentos de abrir la aplicación. No confirman que se haya enviado un mensaje ni realizado una venta.</p></section>
+            <section class="card analytics-panel"><h3>Dispositivos</h3><p class="muted">Vistas por tipo de dispositivo; no son personas únicas.</p><div id="analyticsDevices"></div></section>
+            <section class="card analytics-panel"><h3>Campañas UTM</h3><p class="muted">Vistas atribuidas por Umami a enlaces con campaña identificada.</p><div id="analyticsCampaigns"></div></section>
+          </div>
+        </div>
       </section>
       <!-- TAB: Gestión de servicios -->
       <section id="tab-servicios" class="tab">

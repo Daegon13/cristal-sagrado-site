@@ -1,0 +1,43 @@
+name: Admin analytics snapshot
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validar Umami sin escribir Firestore
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: analytics-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.ANALYTICS_SYNC_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    environment: analytics-production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate and sync snapshots
+        run: node scripts/analytics-snapshot.mjs
+        env:
+          UMAMI_API_BASE: ${{ vars.UMAMI_API_BASE }}
+          PUBLIC_UMAMI_WEBSITE_ID: ${{ vars.PUBLIC_UMAMI_WEBSITE_ID }}
+          UMAMI_API_KEY: ${{ secrets.UMAMI_API_KEY }}
+          ANALYTICS_WRITER_EMAIL: ${{ secrets.ANALYTICS_WRITER_EMAIL }}
+          ANALYTICS_WRITER_PASSWORD: ${{ secrets.ANALYTICS_WRITER_PASSWORD }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || (inputs.dry_run && 'true' || 'false') }}
+          ANALYTICS_MIN_INTERVAL_MINUTES: ${{ vars.ANALYTICS_MIN_INTERVAL_MINUTES || '360' }}
