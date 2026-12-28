@@ -35,6 +35,8 @@ export function initContactForm() {
   }
 
   form.addEventListener("submit", (event) => {
+    const consent = form.querySelector("#privacy-ok");
+    if (consent && !consent.reportValidity()) { event.preventDefault(); return; }
     const results = validateContactData(getContactFormData(form));
     for (const [key, valid] of Object.entries(results)) showValidation(key, valid);
     const firstInvalid = Object.keys(results).find((key) => !results[key]);

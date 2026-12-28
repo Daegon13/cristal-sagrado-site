@@ -1,4 +1,5 @@
 ---
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 import WhatsAppCTA from "./WhatsAppCTA.astro";
 ---
 <!-- Único formulario Formspree de Home. WhatsApp sigue siendo la vía principal. -->
@@ -11,7 +12,7 @@ import WhatsAppCTA from "./WhatsAppCTA.astro";
       <WhatsAppCTA label="Prefiero conversar por WhatsApp" className="text-link" ctaLocation="form_alternative" />
     </div>
     <form id="formulario" action="https://formspree.io/f/mdklwnlg" method="POST" aria-label="Formulario de contacto">
-      <label for="nombre">Nombre:</label>
+      <p>Usá un alias y un medio de contacto. No incluyas datos sensibles ni de terceros. Formspree procesa tu mensaje para que Cristal Sagrado pueda responderte. <a class="text-link" href={`${base}politicas/`}>Contratación, retracto y privacidad</a></p><label for="nombre">Nombre o alias:</label>
       <input id="nombre" name="nombre" type="text" autocomplete="name" aria-describedby="nombre-error" required />
       <p id="nombre-error" class="field-error" role="alert" hidden>Ingresá tu nombre para poder responderte.</p>
 
@@ -24,6 +25,7 @@ import WhatsAppCTA from "./WhatsAppCTA.astro";
       <textarea id="mensaje" name="mensaje" aria-describedby="mensaje-error" required></textarea>
       <p id="mensaje-error" class="field-error" role="alert" hidden>Contame brevemente tu situación.</p>
       <input type="text" name="_gotcha" class="honeypot" tabindex="-1" autocomplete="off" aria-hidden="true" />
+      <label><input style="width:auto;min-height:auto" id="privacy-ok" type="checkbox" required /> Soy mayor de 18 años y autorizo el uso de estos datos para responder mi consulta.</label>
       <button class="button button--primary" type="submit">Enviar mi consulta</button>
     </form>
   </div>

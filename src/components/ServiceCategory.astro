@@ -10,7 +10,7 @@ const cmsStatic = snapshot.version === 2;
 const base = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
 ---
 <main class="wrap category-page" data-pagecat={category} data-cms-static={cmsStatic}>
-  <h1>{title}</h1><p class="section-intro">{description}</p>
+  <h1>{title}</h1><p>Solo mayores de 18 años · Precios en UYU · Sin resultados garantizados. <a class="text-link" href={`${base}politicas/`}>Contratación, retracto y privacidad</a></p><p class="section-intro">{description}</p>
   <label class="search-label" for="buscador-servicios">Buscar un trabajo en esta categoría</label>
   <input id="buscador-servicios" type="search" placeholder="Buscar por nombre o descripción…" autocomplete="off" />
   <ul id="lista-servicios" class="serv-list" aria-label={title}>
@@ -21,10 +21,10 @@ const base = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL :
       {service.intent.length > 0 && <ul class="serv-intents" aria-label="Intenciones del servicio">{service.intent.map((intent) => <li class="serv-intent-chip">{intent}</li>)}</ul>}
       {cmsStatic && service.tags?.length > 0 && <ul class="serv-tags" aria-label="Etiquetas del servicio">{service.tags.map((tag) => <li class="serv-intent-chip">{tag}</li>)}</ul>}
       {service.idealFor.length > 0 && <div class="serv-detail serv-ideal-for"><h4 class="serv-detail-title">Ideal para</h4><ul class="serv-detail-list">{service.idealFor.map((item) => <li class="serv-detail-item">{item}</li>)}</ul></div>}
-      <div class="serv-card-footer">
-        {service.price !== null && <div class="serv-meta"><span class="serv-price">${service.price}</span></div>}
+      {service.paused ? <p data-paused="true">Fuera de contratación</p> : <div class="serv-card-footer">
+        {service.price !== null && <div class="serv-meta"><span class="serv-price">${service.price} UYU</span></div>}
         <WhatsAppCTA label="Consultar este trabajo" className="serv-cta" ctaLocation="service_card" serviceName={service.name} serviceSlug={service.slug} ctaText={service.ctaText} category={service.category} ariaLabel={`Consultar por WhatsApp sobre ${service.name}`} direct />
-      </div>
+      </div>}
     </li>)}
     {services.length === 0 && <li class="service-state"><p>Por ahora no hay trabajos publicados en esta categoría. Podés contarme tu situación por WhatsApp.</p><a href={`${base}#formulario`} class="serv-cta" data-whatsapp-trigger data-category={category} data-cta-location="contact_section">Consultar por WhatsApp</a></li>}
   </ul>
@@ -34,5 +34,5 @@ const base = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL :
   import { attachSearch } from "../../assets/js/service-interactions.js";
   const category = document.querySelector<HTMLElement>("[data-pagecat]")?.dataset.pagecat;
   attachSearch();
-  if (category && document.querySelector("[data-cms-static]")?.getAttribute("data-cms-static") !== "true") import("../../assets/js/data.js").then(({ renderServices }) => renderServices("#lista-servicios", category, { searchSelector: "#buscador-servicios" })).catch((error) => console.error("No se pudo actualizar el catálogo:", error));
+  // El catálogo se publica desde la instantánea revisada durante el build.
 </script>

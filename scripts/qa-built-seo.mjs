@@ -42,6 +42,13 @@ for (const category of ["blanca", "roja", "negra", "verde"]) {
   assert.ok(!html.includes("Los trabajos se están cargando."));
   for (const service of services) {
     assert.ok(html.includes(`data-id="${service.id}"`), `Falta ${service.id}`);
+    if (service.paused) {
+      const card = html.split(`data-id="${service.id}"`)[1].split('</li>')[0];
+      assert.match(card, /data-paused="true"/);
+      assert.doesNotMatch(card, /serv-price|data-whatsapp-direct/);
+      assert.ok(card.includes(`href="/magia-${category}/${service.slug}/"`));
+      continue;
+    }
     assert.ok(html.includes(`data-service-slug="${service.slug}"`), `Falta metadata WhatsApp de ${service.id}`);
     assert.ok(html.includes(`data-category="${category}"`));
     assert.ok(html.includes(service.name.replaceAll("&", "&amp;")), `Falta nombre de ${service.id}`);
@@ -145,6 +152,13 @@ for (const entry of entries) {
   assert.ok(html.includes('class="seo-service-copy"') && html.includes('id="que-es"'), `Ficha completa: ${entry.path}`);
   assert.ok(html.includes(entry.service.descriptionLong.slice(0, 40).replaceAll("&", "&amp;")), `Copy largo: ${entry.path}`);
   assert.ok(!html.includes("Duración indicada en el catálogo"), `Sin duración publicada: ${entry.path}`);
+  assert.ok(html.includes('href="/politicas/"'));
+  assert.doesNotMatch(html, /Lucía debe|la descripción original|revisión editorial/i);
+  if (entry.service.paused) {
+    assert.match(html, /data-paused="true"/);
+    assert.doesNotMatch(html, /Precio publicado|data-cta-location="seo_service_page"/);
+    continue;
+  }
   assert.ok(html.includes(`data-cta-location="seo_service_page"`));
   assert.ok(html.includes(`data-service-slug="${entry.service.slug}"`));
   assert.ok(html.includes('data-whatsapp-direct="true"'), `CTA directo: ${entry.path}`);

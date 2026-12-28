@@ -18,6 +18,8 @@ export const categories = [
   { key: "tarot", label: "Tarot", description: "Lecturas para explorar preguntas y mirar tu situación.", href: "tarot/", cta: "Explorar lecturas de Tarot" }
 ] as const;
 export const faqItems = [
+  { question: "¿Qué recibo al contratar?", answer: "Antes del pago acordamos por escrito el precio final en UYU, los materiales, el plazo y si incluye informe. Los resultados no están garantizados." },
+  { question: "¿Puedo cancelar?", answer: "En Uruguay el retracto en contrataciones a distancia tiene un plazo general de cinco días hábiles. Podés comunicarlo por medio fehaciente. Consultá las condiciones de retracto y devolución al pie de esta página." },
   { question: "¿Cómo sé qué trabajo necesito?", answer: "No tenés que elegirlo antes de consultar. Contame brevemente tu situación por WhatsApp y te oriento sobre las opciones que pueden tener sentido para vos." },
   { question: "¿Qué tengo que enviar para consultar?", answer: "Si ya elegiste un trabajo, el enlace abre WhatsApp con su nombre y podés contar tu situación allí. Si necesitás orientación, primero aparece un espacio para escribir brevemente qué estás viviendo. También podés usar el formulario de contacto." },
   { question: "¿Cómo reservo un turno?", answer: "Escribime por WhatsApp y coordinamos día y hora. Si es online, te envío el enlace de la videollamada." },

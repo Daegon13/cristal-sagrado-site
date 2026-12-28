@@ -1,3 +1,4 @@
+import { publication } from "./publishing.js";
 import { normalizeService, compareServicesForPublic } from "../../assets/js/service-helpers.js";
 import { applyApprovedServiceCopy } from "../../assets/js/approved-copy.js";
 
@@ -37,7 +38,7 @@ export function validatePublicSnapshot(snapshot) {
   return snapshot;
 }
 
-export function getPublicServices(snapshot) { return validatePublicSnapshot(snapshot).services.map((service) => snapshot.version === 1 ? applyApprovedServiceCopy(service) : service); }
+export function getPublicServices(snapshot) { return validatePublicSnapshot(snapshot).services.map((service) => snapshot.version === 1 ? applyApprovedServiceCopy(service) : service).map(publication); }
 export function getServicesByCategory(snapshot, category) { return getPublicServices(snapshot).filter((service) => service.category === category); }
 export function getServiceBySlug(snapshot, category, slug) { return getServicesByCategory(snapshot, category).find((service) => service.slug === slug); }
 export function getServiceById(snapshot, id) { return getPublicServices(snapshot).find((service) => service.id === id); }
