@@ -1,3 +1,5 @@
+import approved from "../data/approved-copy.public.json" with { type: "json" };
+const originals = new Map(Object.values(approved.services).map(x => [x.slug, x.copy]));
 const topics = new Map([
   [
     "el-lazo-carmesi",
@@ -215,7 +217,10 @@ export function publication(service) {
   const paused = topic === null || /enfermedad|maleficio|sumisi[oó]n|dominio sexual/i.test(service.name);
   const fields = ['descriptionShort','descriptionLong','benefits','intent','idealFor','notFor','seo','tags','ctaText'];
   const flagged = fields.some(key => draft.test(JSON.stringify(service[key])));
-  if (!paused && !flagged && !topic) return service;
+  const previous = originals.get(service.slug);
+  const staleShort = previous && previous.descriptionShort === service.descriptionShort;
+  const staleLong = previous && previous.descriptionLong === service.descriptionLong;
+  if (!paused && !flagged && !staleShort && !staleLong) return service;
   if (!paused && !topic) throw Error('Revisar texto interno antes de publicar: '+service.slug);
   const descriptionShort = paused ? 'Servicio en pausa. No se aceptan pedidos ni pagos.' : 'Ritual personalizado para '+topic+'.';
   const limit = {
@@ -226,5 +231,8 @@ export function publication(service) {
   const descriptionLong = paused
     ? 'Esta ficha se conserva como referencia. No realizo acciones para causar daño, forzar el consentimiento ni controlar las decisiones de otra persona.'
     : 'En la consulta definimos qué querés trabajar y cómo llevar esa intención al ritual a distancia. Antes de pagar, acordamos por escrito los materiales, las fechas y qué vas a recibir al finalizar. '+limit;
-  return { ...service, paused, descriptionShort, descriptionLong, intent: [], idealFor: [], benefits: [], notFor: [], tags: [], ctaText: '', seo: { title: service.name+' | Cristal Sagrado', description: descriptionShort } };
+  const keep = (text, stale) => !paused && !stale && text && !draft.test(text) && !/Lucía|revisión|debe aclararse|esta propuesta conserva/i.test(text);
+  const short = keep(service.descriptionShort, staleShort) ? service.descriptionShort : descriptionShort;
+  const long = keep(service.descriptionLong, staleLong) ? service.descriptionLong : descriptionLong;
+  return { ...service, paused, descriptionShort: short, descriptionLong: long, intent: [], idealFor: [], benefits: [], notFor: [], tags: [], ctaText: '', seo: { title: service.name+' | Cristal Sagrado', description: short } };
 }

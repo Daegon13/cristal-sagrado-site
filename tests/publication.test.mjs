@@ -18,3 +18,9 @@ test('La pausa prevalece incluso con texto nuevo del CMS', () => {
 test('Un borrador nuevo sin alternativa bloquea la publicación', () => {
   assert.throws(()=>publication({slug:'nuevo',descriptionLong:'Lucía debería verificarlo'}));
 });
+test('Se conserva una edición válida aunque quede una nota en otro campo', () => {
+  const item = {slug:'el-lazo-carmesi',descriptionShort:'Una edición propia',descriptionLong:'Lucía debe verificarlo'};
+  const output = publication(item);
+  assert.equal(output.descriptionShort,item.descriptionShort);
+  assert.doesNotMatch(output.descriptionLong,/Lucía debe/);
+});
