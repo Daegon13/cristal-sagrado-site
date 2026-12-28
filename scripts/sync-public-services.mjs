@@ -76,5 +76,7 @@ function sourceHasMigrationGaps(snapshot) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // Las vistas previas de Pages usan el mismo catálogo CMS que producción.
+  if (process.env.BASE_PATH?.replace(/^\//, "").startsWith("previews/")) process.env.CATALOG_CMS_ENABLED ??= "1";
   syncPublicServices().then(({ snapshot, source }) => console.log(`Servicios públicos: ${snapshot.services.length} (${source})`)).catch((error) => { console.error(error.message); process.exitCode = 1; });
 }
