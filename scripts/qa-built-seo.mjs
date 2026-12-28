@@ -66,7 +66,7 @@ for (const category of ["blanca", "roja", "negra", "verde"]) {
   console.log(`magia-${category}: ${services.length} fichas HTML`);
 }
 const sitemap = await readFile(new URL("../dist/sitemap.xml", import.meta.url), "utf8");
-const staticPaths = ["/", "/magia-blanca/", "/magia-roja/", "/magia-negra/", "/magia-verde/", "/tarot/", "/faq/", "/como-trabajamos/", "/libros/", "/trabajos-espirituales-montevideo/"];
+const staticPaths = ["/", "/politicas/", "/magia-blanca/", "/magia-roja/", "/magia-negra/", "/magia-verde/", "/tarot/", "/faq/", "/como-trabajamos/", "/libros/", "/trabajos-espirituales-montevideo/"];
 const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
 const robots = await readFile(new URL("../dist/robots.txt", import.meta.url), "utf8");
 const cname = await readFile(new URL("../dist/CNAME", import.meta.url), "utf8");
