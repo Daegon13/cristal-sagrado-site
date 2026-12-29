@@ -30,12 +30,12 @@ export function normalizeApiBase(value) {
   return url.toString().replace(/\/$/, "");
 }
 
-function localDateParts(date) {
+export function localDateParts(date) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(date);
   return Object.fromEntries(parts.filter((part) => part.type !== "literal").map(({ type, value }) => [type, Number(value)]));
 }
 
-function utcForLocalMidnight(year, month, day) {
+export function utcForLocalMidnight(year, month, day) {
   const guess = Date.UTC(year, month - 1, day);
   const rendered = localDateParts(new Date(guess));
   const renderedAsUtc = Date.UTC(rendered.year, rendered.month - 1, rendered.day, rendered.hour, rendered.minute, rendered.second);
@@ -235,8 +235,13 @@ function apiUrl(base, route, params) {
   return url;
 }
 
-async function apiGet(base, route, params, key, fetchImpl) {
-  const response = await fetchImpl(apiUrl(base, route, params), { headers: { Accept: "application/json", Authorization: `Bearer ${key}` } });
+export async function apiGet(base, route, params, key, fetchImpl) {
+  let response;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    response = await fetchImpl(apiUrl(base, route, params), { headers: { Accept: "application/json", Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
+    if (response.ok || (response.status !== 429 && response.status < 500)) break;
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+  }
   if (!response.ok) {
     if (response.status === 401) throw new Error("Umami rechazó la API key (HTTP 401): fallo de autenticación.");
     if (response.status === 403) throw new Error("Umami denegó el acceso (HTTP 403): faltan permisos de lectura.");
@@ -246,7 +251,7 @@ async function apiGet(base, route, params, key, fetchImpl) {
   try { return await response.json(); } catch { throw new Error("Umami API devolvió una respuesta JSON inválida."); }
 }
 
-async function fetchPeriod(base, websiteId, key, range, fetchImpl, knownStats) {
+export async function fetchPeriod(base, websiteId, key, range, fetchImpl, knownStats) {
   const common = { startAt: range.start, endAt: range.end, timezone: TIMEZONE };
   const website = `websites/${encodeURIComponent(websiteId)}`;
   const getMetrics = (type, extra = {}) => apiGet(base, `${website}/metrics`, { ...common, type, limit: 100, ...extra }, key, fetchImpl);
